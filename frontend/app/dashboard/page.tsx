@@ -39,7 +39,7 @@ export default function DashboardPage() {
       try {
         const [statsRes, filesRes] = await Promise.all([
           fetch(`${API_BASE_URL}/api/stats/`, { cache: 'no-store' }),
-          fetch(`${API_BASE_URL}/api/files/`, { cache: 'no-store' })
+          fetch(`${API_BASE_URL}/api/files/?include_existing=true`, { cache: 'no-store' })
         ])
         
         const statsData = await statsRes.json()
@@ -219,7 +219,7 @@ export default function DashboardPage() {
           <CardHeader className="bg-secondary/30 border-b border-border/50 flex flex-row items-center justify-between space-y-0 py-3">
             <div>
               <CardTitle className="text-xs font-bold tracking-tight">Recent Evidence Ingestion</CardTitle>
-              <CardDescription className="text-[11px]">Latest forensic artifacts uploaded in this session</CardDescription>
+              <CardDescription className="text-[11px]">Latest forensic artifacts in current dataset</CardDescription>
             </div>
             <Link href="/upload">
               <Button variant="ghost" size="sm" className="text-xs font-semibold h-7 px-2.5">View all</Button>

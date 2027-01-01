@@ -53,6 +53,7 @@ EVENT_ID_MAPPING = {
     4625: SecurityCategory.LATERAL_MOVEMENT,   # Failed logon
     4648: SecurityCategory.LATERAL_MOVEMENT,   # Logon with explicit credentials - lateral movement
     5145: SecurityCategory.LATERAL_MOVEMENT,   # Network share access - lateral movement via SMB
+    4662: SecurityCategory.LATERAL_MOVEMENT,   # Active Directory object operation
     
     # Defense Evasion
     4688: SecurityCategory.EXECUTION,          # Process creation (with details)
@@ -70,6 +71,7 @@ SEVERITY_MAPPING = {
     4656: SeverityLevel.MEDIUM,   # Handle to object
     4648: SeverityLevel.HIGH,     # Explicit logon - lateral movement indicator
     5145: SeverityLevel.HIGH,     # Network share
+    4662: SeverityLevel.MEDIUM,   # Active Directory object operation
     1: SeverityLevel.MEDIUM,      # Process creation - context dependent
     4: SeverityLevel.INFO,        # Sysmon service state changed
     4688: SeverityLevel.MEDIUM,   # Process creation

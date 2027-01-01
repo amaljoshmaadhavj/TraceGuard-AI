@@ -37,6 +37,7 @@ class DocumentBuilder:
             4624: 'T1078 - Valid Accounts',
             4648: 'T1570 - Lateral Tool Transfer',
             5145: 'T1021 - Remote Services',
+            4662: 'T1087 - Account Discovery (Directory Service Operation)',
         },
         'defense_evasion': {
             1102: 'T1562.002 - Impair Defenses: Disable Windows Event Logging',
@@ -61,6 +62,7 @@ class DocumentBuilder:
         4663: 'File/object access detected. Access to sensitive files or system objects - critical indicator of credential dumping or data exfiltration activity.',
         4664: 'Second file/object access event. Sequential object access may indicate systematic data harvesting or reconnaissance of system resources.',
         4665: 'Third file/object access event. Pattern of multiple file accesses suggests deliberate enumeration or exfiltration of sensitive data.',
+        4662: 'Active Directory object operation performed (LDAP/directory access). Can indicate account discovery, ACL inspection, or DCSync replication activity depending on the object GUID and access mask.',
         4719: 'System audit policy was modified. This indicates an attempt to alter Windows security policies, potentially to disable logging of specific event types.',
         4794: 'An attempt was made to set the Directory Services Restore Mode (DSRM) administrator password on a Domain Controller. High-severity persistence/credential manipulation indicator (T1098).',
         5136: 'An Active Directory object was modified. Review the modified attribute and subject account for potential privilege escalation, ACL abuse, or persistence (T1098).',
