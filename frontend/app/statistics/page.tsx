@@ -19,6 +19,7 @@ import {
   ResponsiveContainer,
 } from 'recharts'
 import { useEffect, useState } from 'react'
+import { API_BASE_URL } from '@/lib/api'
 
 interface StatsData {
   total_events: number
@@ -36,7 +37,7 @@ export default function StatisticsPage() {
   useEffect(() => {
     async function fetchStats() {
       try {
-        const response = await fetch('http://localhost:8001/api/stats/')
+        const response = await fetch(`${API_BASE_URL}/api/stats/`)
         const data = await response.json()
         setStats(data)
       } catch (error) {
@@ -129,6 +130,9 @@ export default function StatisticsPage() {
                     fontSize={10} 
                     tickLine={false}
                     axisLine={false}
+                    interval={0}
+                    tick={{ dy: 10 }}
+                    hide={typeof window !== 'undefined' && window.innerWidth < 640}
                   />
                   <YAxis 
                     stroke="var(--muted-foreground)" 

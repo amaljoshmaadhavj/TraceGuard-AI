@@ -99,7 +99,7 @@ class OllamaClient:
         
         except requests.exceptions.Timeout as e:
             logger.error(f"Ollama request timed out: {e}")
-            raise TimeoutError("Ollama request timed out after 30 seconds") from e
+            raise TimeoutError(f"Ollama request timed out after {self.timeout} seconds") from e
         except requests.exceptions.ConnectionError as e:
             logger.error(f"Cannot connect to Ollama at {self.base_url}: {e}")
             raise ConnectionError(f"Cannot connect to Ollama service at {self.base_url}") from e

@@ -35,7 +35,29 @@ class Config:
             config_path = Path(__file__).parent.parent.parent / "config" / "settings.yaml"
 
         if not Path(config_path).exists():
-            raise FileNotFoundError(f"Configuration file not found: {config_path}")
+            cls._config = {
+                "ollama": {
+                    "url": os.getenv("OLLAMA_URL", "http://localhost:11434"),
+                    "model": os.getenv("OLLAMA_MODEL", "llama3.2:1b"),
+                    "timeout": 120,
+                },
+                "embeddings": {
+                    "model": "all-MiniLM-L6-v2",
+                    "device": "cpu",
+                },
+                "rag": {
+                    "top_k": 5,
+                    "temperature": 0.7,
+                },
+                "paths": {
+                    "data": "data",
+                    "data_parsed": "data_parsed",
+                    "embeddings": "embeddings",
+                    "vectordb": "vectordb",
+                    "logs": "logs",
+                },
+            }
+            return cls._config
 
         with open(config_path, "r", encoding="utf-8") as f:
             cls._config = yaml.safe_load(f) or {}

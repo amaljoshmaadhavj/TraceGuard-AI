@@ -6,9 +6,11 @@ import { PageHeader } from '@/components/common/page-header'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { Microscope, Send, Loader, AlertCircle, CheckCircle2, FileText, Activity, MessageSquare } from 'lucide-react'
+import { Microscope, Send, Loader, AlertCircle, CheckCircle2, FileText, Activity, MessageSquare, Database } from 'lucide-react'
 import { TimelineView } from '@/components/timeline-view'
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import Link from 'next/link'
+import { API_BASE_URL } from '@/lib/api'
 
 interface Message {
   id: string
@@ -57,7 +59,7 @@ export default function InvestigationPage() {
 
   const loadUploadedFiles = async () => {
     try {
-      const response = await fetch('http://localhost:8001/api/files/')
+      const response = await fetch(`${API_BASE_URL}/api/files/`)
       if (!response.ok) throw new Error('Failed to load files')
       const data = await response.json()
       setUploadedFiles(data.files || [])
@@ -92,7 +94,7 @@ export default function InvestigationPage() {
     setError(null)
 
     try {
-      const response = await fetch('http://localhost:8001/api/query/', {
+      const response = await fetch(`${API_BASE_URL}/api/query/`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -145,21 +147,72 @@ export default function InvestigationPage() {
 
   return (
     <AppLayout>
-      <div className="max-w-7xl mx-auto px-4 lg:px-8 py-8 h-[calc(100vh-2rem)] flex flex-col space-y-8">
+      <div className="max-w-7xl mx-auto px-4 lg:px-8 py-6 sm:py-8 h-[calc(100vh-4rem)] lg:h-[calc(100vh-2rem)] flex flex-col space-y-6 sm:space-y-8">
         <PageHeader
           title="Analysis Lab"
           description="Interactive investigation of forensic artifacts using AI-powered pattern recognition"
           icon={<Microscope className="w-8 h-8 text-primary" />}
           action={
-            <Link href="/upload">
-              <Button className="font-bold h-11 px-6 shadow-lg shadow-primary/10">Upload New Evidence</Button>
-            </Link>
+            <div className="flex items-center gap-2 w-full sm:w-auto">
+              <Sheet>
+                <SheetTrigger asChild>
+                  <Button variant="outline" size="icon" className="lg:hidden h-11 w-11 shrink-0 bg-background/50 border-border">
+                    <Database className="w-5 h-5 text-primary" />
+                  </Button>
+                </SheetTrigger>
+                <SheetContent side="right" className="w-[300px] bg-background border-l border-sidebar-border p-0 flex flex-col">
+                  <SheetHeader className="p-6 border-b border-sidebar-border bg-secondary/20">
+                    <SheetTitle className="text-sm font-bold uppercase tracking-widest flex items-center gap-2">
+                      <Database className="w-4 h-4 text-primary" />
+                      Ingested Artifacts
+                    </SheetTitle>
+                  </SheetHeader>
+                  <div className="flex-1 overflow-y-auto p-4">
+                    <div className="space-y-3">
+                      {filesLoading ? (
+                        <div className="flex flex-col items-center justify-center py-12 gap-3">
+                          <Activity className="w-6 h-6 animate-spin text-muted-foreground/30" />
+                          <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground/40">Syncing...</span>
+                        </div>
+                      ) : uploadedFiles.length === 0 ? (
+                        <div className="text-center py-12 border-2 border-dashed border-border rounded-xl bg-secondary/10 px-4">
+                          <FileText className="w-8 h-8 text-muted-foreground/30 mx-auto mb-3" />
+                          <p className="text-xs font-bold text-muted-foreground/60 uppercase tracking-wider mb-4">No data ingested</p>
+                          <Link href="/upload">
+                            <Button size="sm" variant="outline" className="text-[10px] font-bold uppercase tracking-widest">
+                              Ingest Data
+                            </Button>
+                          </Link>
+                        </div>
+                      ) : (
+                        uploadedFiles.map((file) => (
+                          <div key={file.id} className="p-3 rounded-xl bg-card border border-border group hover:border-primary/50 transition-colors">
+                            <div className="flex items-start gap-3">
+                              <div className="w-8 h-8 rounded-lg bg-secondary flex items-center justify-center text-muted-foreground group-hover:bg-primary group-hover:text-primary-foreground transition-colors">
+                                <FileText className="w-4 h-4" />
+                              </div>
+                              <div className="flex-1 min-w-0">
+                                <p className="text-xs font-bold truncate leading-tight">{file.filename}</p>
+                                <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-widest mt-1">{file.category}</p>
+                              </div>
+                            </div>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                </SheetContent>
+              </Sheet>
+              <Link href="/upload" className="flex-1 sm:flex-none">
+                <Button className="font-bold h-11 px-6 shadow-lg shadow-primary/10 w-full">Upload New Evidence</Button>
+              </Link>
+            </div>
           }
         />
 
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-8 flex-1 min-h-0">
-          {/* Artifacts Panel */}
-          <Card className="lg:col-span-1 flex flex-col card-professional overflow-hidden">
+          {/* Artifacts Panel - Desktop Only */}
+          <Card className="hidden lg:flex lg:col-span-1 flex-col card-professional overflow-hidden">
             <CardHeader className="bg-secondary/30 border-b border-border/50">
               <CardTitle className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Ingested Artifacts</CardTitle>
             </CardHeader>

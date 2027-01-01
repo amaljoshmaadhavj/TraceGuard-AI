@@ -110,6 +110,8 @@ async def upload_file(
             "analysis_type": analysis_type or "General Analysis"
         }
     
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Upload error: {e}")
         raise HTTPException(status_code=500, detail=str(e))
@@ -158,20 +160,45 @@ async def list_files():
 @router.delete("/{file_id}")
 async def delete_file(file_id: str):
     """
-    Delete a file
+    Delete a file by uploaded UUID or filename in data/
     """
     try:
+        deleted = False
+
         if file_id in uploaded_files:
             file_info = uploaded_files[file_id]
-            # Delete physical file
             if os.path.exists(file_info['path']):
                 os.remove(file_info['path'])
             del uploaded_files[file_id]
-        
+            deleted = True
+        else:
+            # Fallback: look up by safe basename across data/ categories
+            safe_name = os.path.basename(file_id)
+            if not safe_name or safe_name != file_id:
+                raise HTTPException(status_code=400, detail="Invalid file identifier")
+
+            backend_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+            base_data_dir = os.path.abspath(os.path.join(os.path.dirname(backend_dir), "data"))
+
+            if os.path.exists(base_data_dir):
+                for category in os.listdir(base_data_dir):
+                    category_path = os.path.join(base_data_dir, category)
+                    if os.path.isdir(category_path):
+                        candidate = os.path.abspath(os.path.join(category_path, safe_name))
+                        if os.path.commonpath([base_data_dir, candidate]) == base_data_dir and os.path.isfile(candidate):
+                            os.remove(candidate)
+                            deleted = True
+                            break
+
+        if not deleted:
+            raise HTTPException(status_code=404, detail=f"File not found: {file_id}")
+
         logger.info(f"File deleted: {file_id}")
-        
+
         return {"success": True, "message": "File deleted successfully"}
-    
+
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Delete file error: {e}")
         raise HTTPException(status_code=500, detail=str(e))

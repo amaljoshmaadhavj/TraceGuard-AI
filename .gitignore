@@ -4,18 +4,18 @@ __pycache__/
 *$py.class
 *.so
 .Python
-build/
-develop-eggs/
-dist/
-downloads/
-eggs/
-.eggs/
-lib/
-lib64/
-parts/
-sdist/
-var/
-wheels/
+/build/
+/develop-eggs/
+/dist/
+/downloads/
+/eggs/
+/.eggs/
+/lib/
+/lib64/
+/parts/
+/sdist/
+/var/
+/wheels/
 pip-wheel-metadata/
 share/python-wheels/
 *.egg-info/
@@ -27,68 +27,67 @@ MANIFEST
 venv/
 ENV/
 env/
-.venv
+.venv/
 
-# IDE
-.vscode/
-.idea/
-*.swp
-*.swo
-*~
-.DS_Store
-
-# Project-specific - Generated files (regenerate with initialize_vectordb.py)
-vectordb/
-embeddings/
-data_parsed/
-logs/
-*.log
-.cache/
-
-# Forensic evidence data (sensitive - should not be in public repo)
-data/
-data_parsed/
-
-# Frontend build and dependencies
-frontend/node_modules/
-frontend/.next/
-frontend/out/
-frontend/build/
-frontend/dist/
-frontend/.turbo/
-
-# Frontend environment files
-frontend/.env
-frontend/.env.local
-frontend/.env.*.local
-frontend/.env.production.local
-
-# Backend cache
+# Backend cache & env
 backend/__pycache__/
 backend/*.pyc
 backend/.pytest_cache/
 backend/.env
 backend/.env.local
 
-# Testing
-.pytest_cache/
-.coverage
-htmlcov/
-.pytest/
+# Project-specific generated files (regenerate with initialize_vectordb.py)
+vectordb/
+embeddings/
+data_parsed/
+logs/
+*.log
+*.pid
+.cache/
 
-# OS-specific files
-.DS_Store
-Thumbs.db
-desktop.ini
-*.tmp
+# Forensic evidence data (sensitive - should not be in public repo)
+data/
+*.evtx
+*.pcap
+*.pcapng
+
+# Frontend build, dependencies, and caches
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/build/
+frontend/dist/
+frontend/.turbo/
+*.tsbuildinfo
+.eslintcache
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
 
 # Environment variables (never commit secrets)
 .env
 .env.local
 .env.*.local
 .env.production.local
+frontend/.env
+frontend/.env.local
+frontend/.env.*.local
+frontend/.env.production.local
+!.env.example
+!frontend/.env.example
 
-# IDE and Editor files
+# Docker local overrides
+docker-compose.override.yml
+
+# Testing & coverage
+.pytest_cache/
+.coverage
+coverage/
+htmlcov/
+.pytest/
+
+# IDE and editor files
 .vscode/
 .idea/
 *.swp
@@ -100,9 +99,15 @@ desktop.ini
 .pydevproject
 .settings/
 
+# OS-specific files
+.DS_Store
+Thumbs.db
+desktop.ini
+
 # Temporary files
+tmp/
+temp/
+*.tmp
 *.bak
 *.orig
 *.rej
-*.swp
-*~

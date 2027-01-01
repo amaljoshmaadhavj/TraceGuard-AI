@@ -5,6 +5,7 @@ import { PageHeader } from '@/components/common/page-header'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Clock, History, ShieldAlert, Zap, Activity } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { API_BASE_URL } from '@/lib/api'
 
 interface TimelineEvent {
   timestamp: string;
@@ -42,7 +43,7 @@ export default function TimelinePage() {
   useEffect(() => {
     async function fetchTimeline() {
       try {
-        const response = await fetch('http://localhost:8001/api/stats/timeline')
+        const response = await fetch(`${API_BASE_URL}/api/stats/timeline`)
         const data = await response.json()
         if (data && data.timeline) {
           setEvents(data.timeline)
@@ -67,15 +68,15 @@ export default function TimelinePage() {
 
         <div className="relative space-y-0 max-w-4xl">
           {/* Vertical line */}
-          <div className="absolute left-[27px] top-4 bottom-4 w-[2px] bg-border/60" />
+          <div className="absolute left-[19px] sm:left-[27px] top-4 bottom-4 w-[2px] bg-border/60" />
 
           {loading ? (
-            <div className="pl-16 py-12 flex items-center gap-3">
+            <div className="pl-12 sm:pl-16 py-12 flex items-center gap-3">
               <Activity className="w-5 h-5 animate-spin text-muted-foreground" />
-              <span className="text-sm font-bold uppercase tracking-widest text-muted-foreground/40">Synchronizing timeline data...</span>
+              <span className="text-xs sm:text-sm font-bold uppercase tracking-widest text-muted-foreground/40">Synchronizing timeline data...</span>
             </div>
           ) : events.length === 0 ? (
-            <div className="pl-16 py-12 text-center max-w-xs opacity-50">
+            <div className="pl-12 sm:pl-16 py-12 text-center max-w-xs opacity-50">
               <History className="w-10 h-10 text-muted-foreground mx-auto mb-4" />
               <p className="text-sm font-medium">No forensic events identified in current stream.</p>
             </div>
@@ -84,28 +85,28 @@ export default function TimelinePage() {
               const Icon = getEventIcon(event.category);
               const styles = getSeverityStyles(event.severity);
               return (
-                <div key={index} className="relative pl-16 pb-12 group last:pb-0">
+                <div key={index} className="relative pl-12 sm:pl-16 pb-12 group last:pb-0">
                   {/* Connector point */}
-                  <div className={`absolute left-0 top-0 w-14 h-14 rounded-2xl flex items-center justify-center border shadow-sm transition-transform group-hover:scale-105 z-10 ${styles.bg} ${styles.border}`}>
-                    <Icon className={`w-6 h-6 ${styles.text}`} />
+                  <div className={`absolute left-0 top-0 w-10 h-10 sm:w-14 sm:h-14 rounded-xl sm:rounded-2xl flex items-center justify-center border shadow-sm transition-transform group-hover:scale-105 z-10 ${styles.bg} ${styles.border}`}>
+                    <Icon className={`w-4 h-4 sm:w-6 sm:h-6 ${styles.text}`} />
                   </div>
 
                   <Card className="card-professional overflow-hidden">
-                    <CardHeader className="py-4 px-6 bg-secondary/20 border-b border-border/50 flex flex-row items-center justify-between space-y-0">
+                    <CardHeader className="py-3 sm:py-4 px-4 sm:px-6 bg-secondary/20 border-b border-border/50 flex flex-col sm:flex-row sm:items-center justify-between space-y-2 sm:space-y-0">
                       <div>
-                        <CardTitle className="text-sm font-bold tracking-tight">
+                        <CardTitle className="text-xs sm:text-sm font-bold tracking-tight">
                           {event.category.replace(/_/g, ' ').toUpperCase()}
                         </CardTitle>
-                        <CardDescription className="text-[10px] font-bold uppercase tracking-widest mt-1">
+                        <CardDescription className="text-[9px] sm:text-[10px] font-bold uppercase tracking-widest mt-1">
                           {event.timestamp}
                         </CardDescription>
                       </div>
-                      <div className={`text-[10px] font-black px-3 py-1 rounded-full uppercase tracking-tighter border ${styles.border} ${styles.text}`}>
+                      <div className={`text-[9px] sm:text-[10px] font-black px-3 py-1 rounded-full uppercase tracking-tighter border w-fit ${styles.border} ${styles.text}`}>
                         {event.severity}
                       </div>
                     </CardHeader>
-                    <CardContent className="py-5 px-6">
-                      <p className="text-sm font-medium leading-relaxed text-foreground/80">
+                    <CardContent className="py-4 sm:py-5 px-4 sm:px-6">
+                      <p className="text-xs sm:text-sm font-medium leading-relaxed text-foreground/80">
                         {event.description}
                       </p>
                     </CardContent>

@@ -19,8 +19,11 @@ logger = logging.getLogger(__name__)
 # Add src to path for imports
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-# Import routes
-from routes import files, query, stats, processing, settings
+# Import routes (works whether run from repo root or backend/)
+try:
+    from backend.routes import files, query, stats, processing, settings
+except ImportError:
+    from routes import files, query, stats, processing, settings
 
 # Lazy load heavy modules
 _investigation_analyzer = None

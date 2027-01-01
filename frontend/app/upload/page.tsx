@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
+import { API_BASE_URL } from '@/lib/api'
 
 interface UploadedFile {
   id: string
@@ -101,7 +102,7 @@ export default function UploadPage() {
         formData.append('category', category)
         formData.append('notes', notes)
 
-        const response = await fetch('http://localhost:8001/api/files/upload', {
+        const response = await fetch(`${API_BASE_URL}/api/files/upload`, {
           method: 'POST',
           body: formData,
         })

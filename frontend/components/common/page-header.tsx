@@ -18,17 +18,17 @@ export function PageHeader({
 }: PageHeaderProps) {
   return (
     <div className={cn('mb-8', className)}>
-      <div className="flex items-start justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
         <div className="flex items-start gap-4">
-          {icon && <div className="text-primary">{icon}</div>}
+          {icon && <div className="text-primary mt-1">{icon}</div>}
           <div>
-            <h1 className="text-3xl font-bold tracking-tight">{title}</h1>
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">{title}</h1>
             {description && (
-              <p className="text-muted-foreground mt-2">{description}</p>
+              <p className="text-sm sm:text-base text-muted-foreground mt-2">{description}</p>
             )}
           </div>
         </div>
-        {action && <div className="flex-shrink-0">{action}</div>}
+        {action && <div className="flex-shrink-0 w-full sm:w-auto">{action}</div>}
       </div>
     </div>
   )

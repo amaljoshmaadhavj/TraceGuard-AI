@@ -4,7 +4,9 @@ import { AppLayout } from '@/components/layout/app-layout'
 import { PageHeader } from '@/components/common/page-header'
 import { StatCard } from '@/components/common/stat-card'
 import { EvidenceCard } from '@/components/common/evidence-card'
+import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { API_BASE_URL } from '@/lib/api'
 import { ShieldAlert, TrendingUp, AlertTriangle, CheckCircle2, Clock, BarChart3, Activity } from 'lucide-react'
 import { XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, AreaChart, Area } from 'recharts'
 import { useEffect, useState } from 'react'
@@ -35,8 +37,8 @@ export default function DashboardPage() {
     async function fetchData() {
       try {
         const [statsRes, filesRes] = await Promise.all([
-          fetch('http://localhost:8001/api/stats/'),
-          fetch('http://localhost:8001/api/files/')
+          fetch(`${API_BASE_URL}/api/stats/`),
+          fetch(`${API_BASE_URL}/api/files/`)
         ])
         
         const statsData = await statsRes.json()
@@ -49,9 +51,9 @@ export default function DashboardPage() {
             id: f.id,
             title: f.filename,
             type: f.filename.endsWith('.evtx') ? 'file' : 'image',
-            status: f.status === 'completed' ? 'confirmed' : 'analyzing',
-            confidence: f.status === 'completed' ? 94 : undefined,
-            uploadDate: new Date(f.upload_time).toLocaleDateString()
+            status: f.status === 'completed' || f.status === 'indexed' ? 'confirmed' : 'analyzing',
+            confidence: f.status === 'completed' || f.status === 'indexed' ? 94 : undefined,
+            uploadDate: new Date(f.upload_date || f.upload_time).toLocaleDateString()
           }))
           setEvidence(mappedFiles)
         }
@@ -142,6 +144,7 @@ export default function DashboardPage() {
                     tickLine={false} 
                     axisLine={false}
                     tickMargin={12}
+                    hide={typeof window !== 'undefined' && window.innerWidth < 640}
                   />
                   <YAxis 
                     stroke="var(--muted-foreground)" 
@@ -183,7 +186,7 @@ export default function DashboardPage() {
             <CardContent className="pt-6">
               <div className="space-y-6">
                 {stats ? Object.entries(stats.severity_distribution).map(([level, count]) => {
-                  const percentage = (count / stats.total_events) * 100;
+                  const percentage = stats.total_events > 0 ? (count / stats.total_events) * 100 : 0;
                   const colorClass = level === 'critical' ? 'bg-red-500' : level === 'high' ? 'bg-orange-500' : 'bg-primary';
                   return (
                     <div key={level} className="space-y-2">

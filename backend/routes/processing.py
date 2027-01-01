@@ -110,8 +110,8 @@ async def get_processing_logs():
         logs = []
         
         # Read log file if exists
-        log_path = "./logs/traceguard.log"
-        if os.path.exists(log_path):
+        log_path = PROJECT_ROOT / "logs" / "traceguard.log"
+        if log_path.exists():
             with open(log_path, 'r', errors='ignore') as f:
                 logs = f.readlines()[-50:]  # Last 50 lines
         

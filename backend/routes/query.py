@@ -15,29 +15,44 @@ logger = logging.getLogger(__name__)
 # Add src to path
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '../..'))
 
-# Import TraceGuard modules
-try:
-    from src.investigation.analyzer import InvestigationAnalyzer
-except ImportError as e:
-    logger.warning(f"Could not import InvestigationAnalyzer: {e}")
-
-# Global analyzer instance (initialize once)
+# Global analyzer instance (lazy-loaded on first query to keep startup fast)
 analyzer = None
+
+MAX_HISTORY_ITEMS = 50
+query_history = []
+
+
+def _record_history(query_text: str, is_timeline: bool, confidence: float, response_time: float, techniques: list = None):
+    """Record a submitted query in session history."""
+    query_history.insert(0, {
+        "query": query_text,
+        "is_timeline": is_timeline,
+        "confidence": confidence,
+        "response_time": response_time,
+        "techniques": techniques or [],
+        "timestamp": time.time(),
+    })
+    if len(query_history) > MAX_HISTORY_ITEMS:
+        del query_history[MAX_HISTORY_ITEMS:]
+
 
 def get_analyzer():
     """Get or create analyzer instance"""
     global analyzer
     if analyzer is None:
         try:
+            from src.investigation.analyzer import InvestigationAnalyzer
+
             # Use absolute path to vectordb
             import pathlib
             project_root = pathlib.Path(__file__).parent.parent.parent
             vectordb_path = str(project_root / "vectordb")
-            logger.info(f"Loading vectordb from: {vectordb_path}")
+            ollama_url = os.getenv("OLLAMA_URL", "http://localhost:11434")
+            logger.info(f"Loading vectordb from: {vectordb_path} (Ollama: {ollama_url})")
             
             analyzer = InvestigationAnalyzer(
                 vectordb_dir=vectordb_path,
-                ollama_url="http://localhost:11434"
+                ollama_url=ollama_url
             )
         except Exception as e:
             logger.error(f"Failed to initialize analyzer: {e}", exc_info=True)
@@ -137,6 +152,8 @@ Provide a 2-3 sentence summary of the attack sequence and key findings."""
             }
             
             response_time = time.time() - start_time
+            confidence = analyzer_instance._calculate_confidence(evidence)
+            _record_history(query_text, True, confidence, response_time)
             
             # Return structured timeline
             return {
@@ -146,7 +163,7 @@ Provide a 2-3 sentence summary of the attack sequence and key findings."""
                 "summary": summary,
                 "total_events": len(events),
                 "date_range": date_range,
-                "confidence": analyzer_instance._calculate_confidence(evidence),
+                "confidence": confidence,
                 "response_time": response_time
             }
         else:
@@ -154,6 +171,8 @@ Provide a 2-3 sentence summary of the attack sequence and key findings."""
             result = analyzer_instance.analyze(query_text)
             
             response_time = time.time() - start_time
+            techniques = result.techniques if result.techniques else []
+            _record_history(query_text, False, result.confidence, response_time, techniques)
             
             # Format response
             return {
@@ -162,7 +181,7 @@ Provide a 2-3 sentence summary of the attack sequence and key findings."""
                 "response": result.response,
                 "evidence": [],
                 "confidence": result.confidence,
-                "techniques": result.techniques if result.techniques else [],
+                "techniques": techniques,
                 "response_time": response_time,
                 "evidence_count": result.evidence_count
             }
@@ -197,4 +216,4 @@ async def get_query_history():
     """
     Get query history
     """
-    return {"history": []}
+    return {"history": query_history}
