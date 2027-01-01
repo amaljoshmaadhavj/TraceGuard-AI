@@ -101,14 +101,3 @@ class TimelineResponse(BaseModel):
     date_range: Dict[str, str]
     confidence: float
     response_time: float
-
-
-class SettingsModel(BaseModel):
-    """Settings model"""
-    ollama_endpoint: str
-    llm_model: str
-    embedding_model: str
-    top_k: int
-    temperature: float
-    data_dir: str
-    vectordb_dir: str

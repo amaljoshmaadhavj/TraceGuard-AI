@@ -21,9 +21,9 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 # Import routes (works whether run from repo root or backend/)
 try:
-    from backend.routes import files, query, stats, processing, settings
+    from backend.routes import files, query, stats, processing
 except ImportError:
-    from routes import files, query, stats, processing, settings
+    from routes import files, query, stats, processing
 
 # Lazy load heavy modules
 _investigation_analyzer = None
@@ -104,9 +104,6 @@ app.include_router(stats.router, prefix="/api/stats", tags=["stats"])
 
 # Processing routes
 app.include_router(processing.router, prefix="/api/processing", tags=["processing"])
-
-# Settings routes
-app.include_router(settings.router, prefix="/api/settings", tags=["settings"])
 
 logger.info("✅ All routes registered")
 

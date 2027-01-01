@@ -110,23 +110,4 @@ export const api = {
       return response.json();
     },
   },
-
-  // Settings
-  settings: {
-    get: async () => {
-      const response = await fetch(`${API_BASE_URL}/api/settings/`);
-      return response.json();
-    },
-
-    update: async (settings: Record<string, any>) => {
-      const response = await fetch(`${API_BASE_URL}/api/settings/`, {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(settings),
-      });
-      return response.json();
-    },
-  },
 };

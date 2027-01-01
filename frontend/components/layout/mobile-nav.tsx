@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { ShieldAlert, BarChart3, Upload, Microscope, Clock, Settings, Home, Menu } from 'lucide-react'
+import { ShieldAlert, BarChart3, Upload, Microscope, Clock, Home, Menu } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
@@ -15,7 +15,6 @@ const navigationItems = [
   { href: '/investigation', label: 'Analysis Lab', icon: Microscope },
   { href: '/timeline', label: 'Evidence Timeline', icon: Clock },
   { href: '/statistics', label: 'Forensic Metrics', icon: BarChart3 },
-  { href: '/settings', label: 'System Settings', icon: Settings },
 ]
 
 export function MobileNav() {

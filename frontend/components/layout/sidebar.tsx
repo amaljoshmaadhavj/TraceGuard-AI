@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { ShieldAlert, BarChart3, Upload, Microscope, Clock, Settings, Home, Activity } from 'lucide-react'
+import { ShieldAlert, BarChart3, Upload, Microscope, Clock, Home, Activity } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 const navigationItems = [
@@ -12,7 +12,6 @@ const navigationItems = [
   { href: '/investigation', label: 'Analysis Lab', icon: Microscope },
   { href: '/timeline', label: 'Evidence Timeline', icon: Clock },
   { href: '/statistics', label: 'Forensic Metrics', icon: BarChart3 },
-  { href: '/settings', label: 'System Settings', icon: Settings },
 ]
 
 export function Sidebar() {
