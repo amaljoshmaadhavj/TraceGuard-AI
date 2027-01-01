@@ -44,6 +44,97 @@ const QUICK_PROMPTS = [
   'MITRE ATT&CK',
 ]
 
+function renderInline(text: string) {
+  const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g)
+  return parts.map((part, idx) => {
+    if (part.startsWith('**') && part.endsWith('**')) {
+      return (
+        <strong key={idx} className="font-semibold text-foreground">
+          {part.slice(2, -2)}
+        </strong>
+      )
+    }
+    if (part.startsWith('`') && part.endsWith('`')) {
+      return (
+        <code
+          key={idx}
+          className="px-1 py-0.5 rounded bg-background/80 border border-border/60 font-mono text-[11px]"
+        >
+          {part.slice(1, -1)}
+        </code>
+      )
+    }
+    return <span key={idx}>{part}</span>
+  })
+}
+
+function FormattedMessage({ content }: { content: string }) {
+  const lines = content.split('\n')
+  const blocks: React.ReactNode[] = []
+  let listItems: { text: string; ordered: boolean }[] = []
+
+  const flushList = (keyPrefix: string) => {
+    if (listItems.length === 0) return
+    const ordered = listItems[0].ordered
+    const Tag = ordered ? 'ol' : 'ul'
+    blocks.push(
+      <Tag
+        key={`${keyPrefix}-list-${blocks.length}`}
+        className={
+          ordered
+            ? 'list-decimal pl-5 space-y-1 text-xs sm:text-[13px] leading-relaxed'
+            : 'list-disc pl-5 space-y-1 text-xs sm:text-[13px] leading-relaxed'
+        }
+      >
+        {listItems.map((item, i) => (
+          <li key={i}>{renderInline(item.text)}</li>
+        ))}
+      </Tag>
+    )
+    listItems = []
+  }
+
+  lines.forEach((rawLine, idx) => {
+    const line = rawLine.trim()
+    if (!line) {
+      flushList(`empty-${idx}`)
+      return
+    }
+    const bulletMatch = line.match(/^[-*•]\s+(.*)$/)
+    const orderedMatch = line.match(/^\d+\.\s+(.*)$/)
+    if (bulletMatch) {
+      listItems.push({ text: bulletMatch[1], ordered: false })
+      return
+    }
+    if (orderedMatch) {
+      listItems.push({ text: orderedMatch[1], ordered: true })
+      return
+    }
+    flushList(`line-${idx}`)
+
+    if (line.startsWith('**') && line.endsWith('**') && line.indexOf('**', 2) === line.length - 2) {
+      blocks.push(
+        <h4
+          key={`h-${idx}`}
+          className="text-xs font-bold uppercase tracking-wider text-foreground pt-2 first:pt-0"
+        >
+          {line.slice(2, -2)}
+        </h4>
+      )
+      return
+    }
+
+    blocks.push(
+      <p key={`p-${idx}`} className="text-xs sm:text-[13px] leading-relaxed text-foreground/90">
+        {renderInline(line)}
+      </p>
+    )
+  })
+  flushList('end')
+
+  return <div className="space-y-1.5">{blocks}</div>
+}
+
 function ArtifactsList({
   files,
   loading,
@@ -323,9 +414,7 @@ export default function InvestigationPage() {
                           </div>
                         ) : (
                           <div className="max-w-[88%] px-4 py-3 rounded-xl bg-secondary/50 border border-border shadow-sm">
-                            <p className="text-xs sm:text-sm font-medium leading-relaxed text-foreground/90 whitespace-pre-wrap">
-                              {msg.content}
-                            </p>
+                            <FormattedMessage content={msg.content} />
                             <p className="text-[9px] mt-2 font-bold uppercase tracking-widest text-muted-foreground">
                               {msg.timestamp.toLocaleTimeString()}
                             </p>

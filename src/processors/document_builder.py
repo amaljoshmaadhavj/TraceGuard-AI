@@ -47,6 +47,7 @@ class DocumentBuilder:
         'persistence': {
             4794: 'T1098 - Account Manipulation (DSRM Password Change)',
             5136: 'T1098 - Account Manipulation (Directory Service Object Modified)',
+            4738: 'T1098 - Account Manipulation (User Account Changed)',
         },
     }
     
@@ -60,8 +61,9 @@ class DocumentBuilder:
         169: 'NTLM authentication attempt detected. This indicates authentication activity using the NTLM protocol. Verify the source and destination to confirm if this is authorized network activity.',
         193: 'Token right adjustment event. Indicates a process attempted to increase its privilege level or adjust security tokens, potentially indicating privilege escalation or UAC bypass.',
         4663: 'File/object access detected. Access to sensitive files or system objects - critical indicator of credential dumping or data exfiltration activity.',
-        4664: 'Second file/object access event. Sequential object access may indicate systematic data harvesting or reconnaissance of system resources.',
+        4664: 'An attempt was made to create a hard link. Review the target file path, process, and user account for potential abuse, DLL/file hijacking, or persistence.',
         4665: 'Third file/object access event. Pattern of multiple file accesses suggests deliberate enumeration or exfiltration of sensitive data.',
+        4738: 'A user account was changed (password, group flags, or account attributes modified). Review SubjectUserName and TargetUserName to verify whether the modification was authorized (T1098).',
         4662: 'Active Directory object operation performed (LDAP/directory access). Can indicate account discovery, ACL inspection, or DCSync replication activity depending on the object GUID and access mask.',
         4719: 'System audit policy was modified. This indicates an attempt to alter Windows security policies, potentially to disable logging of specific event types.',
         4794: 'An attempt was made to set the Directory Services Restore Mode (DSRM) administrator password on a Domain Controller. High-severity persistence/credential manipulation indicator (T1098).',

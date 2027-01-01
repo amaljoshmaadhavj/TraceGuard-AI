@@ -58,13 +58,15 @@ class Retriever:
     
     def retrieve_evidence(self, 
                          query: str, 
-                         top_k: int = 5) -> List[Dict[str, any]]:
+                         top_k: int = 5,
+                         min_similarity: float = 0.0) -> List[Dict[str, any]]:
         """
         Retrieve relevant evidence documents for a query.
         
         Args:
             query: Investigator query string
             top_k: Number of documents to retrieve
+            min_similarity: Optional minimum similarity score (0-1) to keep a result
             
         Returns:
             List of dicts with: document, similarity, metadata
@@ -74,7 +76,7 @@ class Retriever:
             return []
         
         try:
-            logger.debug(f"Retrieving top-{top_k} documents for query")
+            logger.debug(f"Retrieving top-{top_k} documents for query (min_similarity={min_similarity})")
             
             # Embed query
             query_embedding = self.embedding_service.embed_query(query)
@@ -82,16 +84,19 @@ class Retriever:
             # Search FAISS
             results = self.faiss_store.search(query_embedding, top_k=top_k)
             
-            # Format results
+            # Format and filter results
             formatted_results = []
             for doc, similarity, metadata in results:
+                sim = float(similarity)
+                if sim < min_similarity:
+                    continue
                 formatted_results.append({
                     'document': doc,
-                    'similarity': float(similarity),
+                    'similarity': sim,
                     'metadata': metadata,
                 })
             
-            logger.debug(f"Retrieved {len(formatted_results)} documents")
+            logger.debug(f"Retrieved {len(formatted_results)} relevant documents")
             return formatted_results
         
         except Exception as e:

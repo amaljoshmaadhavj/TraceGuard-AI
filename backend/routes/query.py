@@ -96,7 +96,11 @@ async def submit_query(request: dict):
             if not analyzer_instance.pipeline.retriever or not analyzer_instance.pipeline.retriever.is_ready():
                 raise HTTPException(status_code=503, detail="Vector database not ready")
             
-            evidence = analyzer_instance.pipeline.retriever.retrieve_evidence(query_text, top_k=top_k)
+            evidence = analyzer_instance.pipeline.retriever.retrieve_evidence(
+                query_text,
+                top_k=top_k,
+                min_similarity=analyzer_instance.pipeline.min_similarity,
+            )
             
             if not evidence:
                 return {

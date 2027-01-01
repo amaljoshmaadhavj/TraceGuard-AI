@@ -80,8 +80,21 @@ class InvestigationAnalyzer:
                 confidence=0.0
             )
         
-        # Get evidence for analysis
+        # Get relevant evidence (filtered by pipeline.min_similarity)
         evidence = self.pipeline.debug_evidence(normalized_query)
+
+        if not evidence:
+            return InvestigationResult(
+                query=query,
+                response=(
+                    "No relevant forensic evidence was found in the uploaded logs for this query. "
+                    "Try asking about Windows Event IDs, users, hosts, credential access, "
+                    "lateral movement, suspicious processes, or the attack timeline."
+                ),
+                confidence=0.0,
+                evidence_count=0,
+                techniques=[],
+            )
         
         # Generate response reusing retrieved evidence
         response = self.pipeline.answer_query(normalized_query, evidence=evidence)

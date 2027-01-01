@@ -63,6 +63,7 @@ EVENT_ID_MAPPING = {
     4: SecurityCategory.EXECUTION,             # Sysmon: Service state changed
     4794: SecurityCategory.PERSISTENCE,        # DSRM password set attempt
     5136: SecurityCategory.PERSISTENCE,        # Directory service object modified
+    4738: SecurityCategory.PERSISTENCE,        # User account was changed
 }
 
 # Event ID to Severity mapping
@@ -79,6 +80,7 @@ SEVERITY_MAPPING = {
     104: SeverityLevel.HIGH,      # System log cleared - evidence destruction
     4794: SeverityLevel.HIGH,     # DSRM password set attempt
     5136: SeverityLevel.HIGH,     # Directory service object modified
+    4738: SeverityLevel.MEDIUM,   # User account was changed
 }
 
 

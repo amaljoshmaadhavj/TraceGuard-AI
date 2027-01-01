@@ -26,7 +26,8 @@ class RAGPipeline:
                  vectordb_dir: str = "./vectordb",
                  ollama_url: str = "http://localhost:11434",
                  model: str = "llama3.2:1b",
-                 top_k: int = 5):
+                 top_k: int = 5,
+                 min_similarity: float = 0.42):
         """
         Initialize RAG pipeline.
         
@@ -35,8 +36,10 @@ class RAGPipeline:
             ollama_url: Ollama service endpoint
             model: LLM model name
             top_k: Number of evidence documents to retrieve
+            min_similarity: Minimum similarity score to treat evidence as relevant
         """
         self.top_k = top_k
+        self.min_similarity = min_similarity
         
         # Initialize components
         try:
@@ -51,7 +54,7 @@ class RAGPipeline:
             base_url=ollama_url,
             model=model,
             timeout=180,
-            max_tokens=400,
+            max_tokens=650,
             num_ctx=2048
         )
     
@@ -89,10 +92,18 @@ class RAGPipeline:
         # Retrieve relevant evidence only if not already provided
         if evidence is None:
             logger.info(f"Retrieving evidence for query: {query[:80]}...")
-            evidence = self.retriever.retrieve_evidence(query, top_k=self.top_k)
+            evidence = self.retriever.retrieve_evidence(
+                query,
+                top_k=self.top_k,
+                min_similarity=self.min_similarity,
+            )
         
         if not evidence:
-            return "No relevant evidence found for this query."
+            return (
+                "No relevant forensic evidence was found in the uploaded logs for this query. "
+                "Try asking about Windows Event IDs, users, hosts, credential access, "
+                "lateral movement, suspicious processes, or the attack timeline."
+            )
         
         # Format evidence for LLM context
         context = self._format_evidence_context(evidence)
@@ -100,33 +111,27 @@ class RAGPipeline:
         # Build prompt for LLM
         prompt = self._build_investigation_prompt(query, context)
         
-        # Generate response
+        # Generate response with low temperature for factual fidelity
         logger.info("Generating investigation response...")
-        response = self.llm_client.generate(prompt, temperature=0.7)
+        response = self.llm_client.generate(prompt, temperature=0.1)
         
         return response
     
     def _format_evidence_context(self, evidence: List[Dict]) -> str:
         """
-        Format retrieved evidence for LLM context.
-        
-        Args:
-            evidence: List of retrieved evidence dicts
-            
-        Returns:
-            Formatted context string
+        Format retrieved evidence for LLM context without similarity scores
+        so the LLM cannot confuse relevance percentages with Event IDs.
         """
         context = ""
         
         for i, item in enumerate(evidence, 1):
             doc = item.get('document', 'N/A')
-            similarity = item.get('similarity', 0.0)
             
             # Truncate long documents
             if len(doc) > 500:
                 doc = doc[:500] + "...[truncated]"
             
-            context += f"\n[EVIDENCE {i} - Relevance: {similarity:.2%}]\n"
+            context += f"\n[EVIDENCE {i}]\n"
             context += doc
             context += "\n"
         
@@ -202,75 +207,48 @@ Based ONLY on the forensic evidence provided, construct a detailed TIMELINE ANAL
 Keep response detailed but strictly factual (300-500 words)."""
         
         else:
-            prompt = f"""You are an expert cybersecurity investigator analyzing forensic evidence.
+            prompt = f"""You are a cybersecurity forensic analyst reviewing Windows event logs.
 
-**CRITICAL INSTRUCTIONS - DO NOT VIOLATE:**
-- ONLY use information explicitly provided in the forensic evidence.
-- Do NOT speculate, invent, assume, or extrapolate beyond evidence.
-- Do NOT claim without proof that events indicate "attacks" or "exploitation."
-- Do NOT describe activities as "unauthorized" unless explicitly stated in evidence.
-- Do NOT fabricate timestamps, usernames, process names, or technical parameters not in evidence.
-- If data is missing or unclear, explicitly state this as a data quality limitation.
-- Be precise: report ONLY what the evidence shows, not what it might suggest.
+STRICT RULES:
+- Use ONLY exact facts from the evidence below. Do NOT invent usernames, hosts, Event IDs, severities, or attacker intent.
+- If the evidence does not answer the question, state that clearly.
+- Keep events sorted in chronological order (earliest timestamp first).
+- Only cite MITRE ATT&CK IDs (T####) if explicitly present in the evidence.
+- Be concise and finish every section completely (max 220 words).
 
-INVESTIGATOR QUERY:
-{query}
+QUERY: {query}
 
-RELEVANT FORENSIC EVIDENCE:
+EVIDENCE:
 {context}
 
-Based ONLY on the forensic evidence provided above, provide a comprehensive investigation analysis that includes:
+Respond with these exact sections:
 
-1. **Findings Summary** - What specific security events are present?
-   - List each event with: Event ID, timestamp, and official description
-   - State what each event indicates based on its type/classification
-   - Do NOT invent interpretations beyond the event definition
+**Findings Summary**
+- List each relevant event with exact Event ID, Timestamp, Host, User, Severity, and short description.
 
-2. **Affected Systems & Users** - Document only what is shown:
-   - Systems explicitly mentioned in event metadata
-   - User names as recorded (note where users are "Unknown")
-   - Actual severity levels from the events
+**Affected Systems & Users**
+- Bullet each host with its associated user(s) and event ID(s).
 
-3. **Attack Timeline** - Chronological sequence based on timestamps:
-   - When activities occurred (using provided timestamps)
-   - Order of events as recorded
-   - Note any gaps or unclear sequences
+**Chronological Timeline**
+- Ordered earliest to latest timestamp.
 
-4. **MITRE ATT&CK Mapping** - Map events using available references:
-   - Technique IDs (T####) from event classification
-   - Only for events with defined mappings
-   - Reference how technique was observed
-
-5. **Threat Assessment**:
-   - Severity: Based on provided event severity levels
-   - Confidence: State explicitly if evidence is incomplete
-   - Do not estimate likelihood beyond what evidence shows
-
-6. **Recommended Actions**:
-   - Immediate steps based on event types
-   - Investigation priorities based on evidence quality
-   - Preservation requirements for incomplete data
-
-**Important**: If evidence is incomplete (e.g., unknown users, missing process info), explicitly state this as a limitation in your analysis.
-
-Provide analysis suitable for incident response briefing (250-400 words)."""
+**MITRE ATT&CK Techniques**
+- List only T#### IDs present in the evidence (or state "None explicitly mapped in these events.")."""
         
         return prompt
     
     def debug_evidence(self, query: str) -> List[Dict]:
         """
-        Retrieve and return raw evidence for debugging.
-        
-        Args:
-            query: Query string
-            
-        Returns:
-            Raw list of evidence dicts
+        Retrieve and return raw relevant evidence for debugging.
         """
         if not self.retriever or not self.retriever.is_ready():
             return []
         
-        return self.retriever.retrieve_evidence(query, top_k=self.top_k)
+        return self.retriever.retrieve_evidence(
+            query,
+            top_k=self.top_k,
+            min_similarity=self.min_similarity,
+        )
     
     def _detect_timeline_query(self, query: str) -> bool:
         """
