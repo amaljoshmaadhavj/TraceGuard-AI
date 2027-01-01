@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { AppLayout } from '@/components/layout/app-layout'
 import { PageHeader } from '@/components/common/page-header'
 import { StatCard } from '@/components/common/stat-card'
@@ -73,15 +74,15 @@ export default function DashboardPage() {
 
   return (
     <AppLayout>
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-5 space-y-4">
         <PageHeader
           title="Investigation Overview"
           description="Real-time monitoring of active forensic streams and system metrics"
-          icon={<Activity className="w-6 h-6 text-primary" />}
+          icon={<Activity className="w-5 h-5 text-primary" />}
         />
 
         {/* Key Statistics */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
           <StatCard
             title="Total Events"
             value={stats?.total_events.toString() || "0"}
@@ -113,22 +114,22 @@ export default function DashboardPage() {
         </div>
 
         {/* Charts */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
           {/* Cases Over Time */}
-          <Card className="lg:col-span-2 card-professional overflow-hidden">
-            <CardHeader className="bg-secondary/30 border-b border-border/50">
+          <Card className="lg:col-span-2 card-professional overflow-hidden py-0 gap-0">
+            <CardHeader className="bg-secondary/30 border-b border-border/50 py-3">
               <div className="flex items-center justify-between">
                 <div>
-                  <CardTitle className="text-sm font-bold tracking-tight flex items-center gap-2">
-                    <BarChart3 className="w-4 h-4 text-primary" />
+                  <CardTitle className="text-xs font-bold tracking-tight flex items-center gap-2">
+                    <BarChart3 className="w-3.5 h-3.5 text-primary" />
                     Event Distribution
                   </CardTitle>
-                  <CardDescription className="text-xs">Category-based analysis over time</CardDescription>
+                  <CardDescription className="text-[11px]">Category-based analysis over time</CardDescription>
                 </div>
               </div>
             </CardHeader>
-            <CardContent className="pt-6">
-              <ResponsiveContainer width="100%" height={300}>
+            <CardContent className="pt-4 pb-4">
+              <ResponsiveContainer width="100%" height={220}>
                 <AreaChart data={chartData.length > 0 ? chartData : [{date: 'N/A', cases: 0}]}>
                   <defs>
                     <linearGradient id="colorCases" x1="0" y1="0" x2="0" y2="1">
@@ -170,7 +171,8 @@ export default function DashboardPage() {
                     strokeWidth={2} 
                     fillOpacity={1} 
                     fill="url(#colorCases)" 
-                    activeDot={{ r: 6, strokeWidth: 0 }}
+                    activeDot={{ r: 5, strokeWidth: 0 }}
+                    isAnimationActive={false}
                   />
                 </AreaChart>
               </ResponsiveContainer>
@@ -178,13 +180,13 @@ export default function DashboardPage() {
           </Card>
 
           {/* Detection Rate */}
-          <Card className="card-professional">
-            <CardHeader className="bg-secondary/30 border-b border-border/50">
-              <CardTitle className="text-sm font-bold tracking-tight">Severity Profile</CardTitle>
-              <CardDescription className="text-xs">Identified risk levels</CardDescription>
+          <Card className="card-professional py-0 gap-0">
+            <CardHeader className="bg-secondary/30 border-b border-border/50 py-3">
+              <CardTitle className="text-xs font-bold tracking-tight">Severity Profile</CardTitle>
+              <CardDescription className="text-[11px]">Identified risk levels</CardDescription>
             </CardHeader>
-            <CardContent className="pt-6">
-              <div className="space-y-6">
+            <CardContent className="pt-4 pb-4">
+              <div className="space-y-4">
                 {stats ? Object.entries(stats.severity_distribution).map(([level, count]) => {
                   const percentage = stats.total_events > 0 ? (count / stats.total_events) * 100 : 0;
                   const colorClass = level === 'critical' ? 'bg-red-500' : level === 'high' ? 'bg-orange-500' : 'bg-primary';
@@ -211,28 +213,30 @@ export default function DashboardPage() {
         </div>
 
         {/* Recent Evidence */}
-        <Card className="card-professional overflow-hidden">
-          <CardHeader className="bg-secondary/30 border-b border-border/50 flex flex-row items-center justify-between space-y-0">
+        <Card className="card-professional overflow-hidden py-0 gap-0">
+          <CardHeader className="bg-secondary/30 border-b border-border/50 flex flex-row items-center justify-between space-y-0 py-3">
             <div>
-              <CardTitle className="text-sm font-bold tracking-tight">Recent Evidence Ingestion</CardTitle>
-              <CardDescription className="text-xs">Latest forensic artifacts processed by the engine</CardDescription>
+              <CardTitle className="text-xs font-bold tracking-tight">Recent Evidence Ingestion</CardTitle>
+              <CardDescription className="text-[11px]">Latest forensic artifacts uploaded in this session</CardDescription>
             </div>
-            <Button variant="ghost" size="sm" className="text-xs font-semibold">View all</Button>
+            <Link href="/upload">
+              <Button variant="ghost" size="sm" className="text-xs font-semibold h-7 px-2.5">View all</Button>
+            </Link>
           </CardHeader>
-          <CardContent className="pt-6">
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          <CardContent className="py-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
               {loading ? (
                 Array(4).fill(0).map((_, i) => (
-                  <div key={i} className="h-40 rounded-xl bg-secondary/50 animate-pulse border border-border/50" />
+                  <div key={i} className="h-28 rounded-xl bg-secondary/50 animate-pulse border border-border/50" />
                 ))
               ) : evidence.length > 0 ? (
                 evidence.map((item) => (
                   <EvidenceCard key={item.id} {...item} />
                 ))
               ) : (
-                <div className="col-span-full py-16 text-center">
-                  <Activity className="w-12 h-12 text-muted-foreground/20 mx-auto mb-4" />
-                  <p className="text-sm font-medium text-muted-foreground">No active ingestions found in current stream</p>
+                <div className="col-span-full py-8 text-center">
+                  <Activity className="w-8 h-8 text-muted-foreground/20 mx-auto mb-2" />
+                  <p className="text-xs font-medium text-muted-foreground">No active ingestions in current session</p>
                 </div>
               )}
             </div>
@@ -240,43 +244,43 @@ export default function DashboardPage() {
         </Card>
 
         {/* Risk Summary */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          <Card className="border-orange-200 bg-orange-50 dark:border-orange-900/30 dark:bg-orange-900/10">
-            <CardHeader className="pb-2">
-              <CardTitle className="text-xs font-bold uppercase tracking-wider text-orange-600 flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4" />
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <Card className="border-orange-200 bg-orange-50 dark:border-orange-900/30 dark:bg-orange-900/10 py-3 gap-1">
+            <CardHeader className="pb-0">
+              <CardTitle className="text-[10px] font-bold uppercase tracking-wider text-orange-600 flex items-center gap-1.5">
+                <AlertTriangle className="w-3.5 h-3.5" />
                 Detections Found
               </CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="text-4xl font-bold text-orange-700 dark:text-orange-400">{stats?.total_events || 0}</div>
-              <p className="text-xs text-orange-600/70 mt-1">Requiring manual verification</p>
+              <div className="text-2xl font-bold text-orange-700 dark:text-orange-400">{stats?.total_events || 0}</div>
+              <p className="text-[11px] text-orange-600/70 mt-0.5">Requiring manual verification</p>
             </CardContent>
           </Card>
           
-          <Card className="border-red-200 bg-red-50 dark:border-red-900/30 dark:bg-red-900/10">
-            <CardHeader className="pb-2">
-              <CardTitle className="text-xs font-bold uppercase tracking-wider text-red-600 flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4" />
+          <Card className="border-red-200 bg-red-50 dark:border-red-900/30 dark:bg-red-900/10 py-3 gap-1">
+            <CardHeader className="pb-0">
+              <CardTitle className="text-[10px] font-bold uppercase tracking-wider text-red-600 flex items-center gap-1.5">
+                <AlertTriangle className="w-3.5 h-3.5" />
                 Critical Hazards
               </CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="text-4xl font-bold text-red-700 dark:text-red-400">{stats?.severity_distribution.critical || 0}</div>
-              <p className="text-xs text-red-600/70 mt-1">Immediate action required</p>
+              <div className="text-2xl font-bold text-red-700 dark:text-red-400">{stats?.severity_distribution.critical || 0}</div>
+              <p className="text-[11px] text-red-600/70 mt-0.5">Immediate action required</p>
             </CardContent>
           </Card>
 
-          <Card className="border-emerald-200 bg-emerald-50 dark:border-emerald-900/30 dark:bg-emerald-900/10">
-            <CardHeader className="pb-2">
-              <CardTitle className="text-xs font-bold uppercase tracking-wider text-emerald-600 flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4" />
+          <Card className="border-emerald-200 bg-emerald-50 dark:border-emerald-900/30 dark:bg-emerald-900/10 py-3 gap-1">
+            <CardHeader className="pb-0">
+              <CardTitle className="text-[10px] font-bold uppercase tracking-wider text-emerald-600 flex items-center gap-1.5">
+                <CheckCircle2 className="w-3.5 h-3.5" />
                 Integrity Checks
               </CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="text-4xl font-bold text-emerald-700 dark:text-emerald-400">{stats?.total_files || 0}</div>
-              <p className="text-xs text-emerald-600/70 mt-1">Successfully processed streams</p>
+              <div className="text-2xl font-bold text-emerald-700 dark:text-emerald-400">{stats?.total_files || 0}</div>
+              <p className="text-[11px] text-emerald-600/70 mt-0.5">Successfully processed streams</p>
             </CardContent>
           </Card>
         </div>

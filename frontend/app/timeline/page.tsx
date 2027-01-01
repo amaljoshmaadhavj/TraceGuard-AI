@@ -59,54 +59,54 @@ export default function TimelinePage() {
 
   return (
     <AppLayout>
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-5 space-y-4">
         <PageHeader
           title="Evidence Timeline"
           description="Chronological reconstruction of forensic events across all ingested artifacts"
-          icon={<Clock className="w-6 h-6 text-primary" />}
+          icon={<Clock className="w-5 h-5 text-primary" />}
         />
 
         <div className="relative space-y-0">
           {/* Vertical line */}
-          <div className="absolute left-[19px] sm:left-[27px] top-4 bottom-4 w-[2px] bg-border/60" />
+          <div className="absolute left-[17px] sm:left-[19px] top-3 bottom-3 w-[2px] bg-border/60" />
 
           {loading ? (
-            <div className="pl-12 sm:pl-16 py-12 flex items-center gap-3">
-              <Activity className="w-5 h-5 animate-spin text-muted-foreground" />
-              <span className="text-xs sm:text-sm font-bold uppercase tracking-widest text-muted-foreground/40">Synchronizing timeline data...</span>
+            <div className="pl-12 py-8 flex items-center gap-2.5">
+              <Activity className="w-4 h-4 animate-spin text-muted-foreground" />
+              <span className="text-xs font-bold uppercase tracking-widest text-muted-foreground/40">Synchronizing timeline data...</span>
             </div>
           ) : events.length === 0 ? (
-            <div className="pl-12 sm:pl-16 py-12 text-center max-w-xs opacity-50">
-              <History className="w-10 h-10 text-muted-foreground mx-auto mb-4" />
-              <p className="text-sm font-medium">No forensic events identified in current stream.</p>
+            <div className="pl-12 py-8 text-center max-w-xs opacity-50">
+              <History className="w-8 h-8 text-muted-foreground mx-auto mb-3" />
+              <p className="text-xs font-medium">No forensic events identified in current stream.</p>
             </div>
           ) : (
             events.map((event, index) => {
               const Icon = getEventIcon(event.category);
               const styles = getSeverityStyles(event.severity);
               return (
-                <div key={index} className="relative pl-12 sm:pl-16 pb-12 group last:pb-0">
+                <div key={index} className="relative pl-12 sm:pl-14 pb-5 group last:pb-0">
                   {/* Connector point */}
-                  <div className={`absolute left-0 top-0 w-10 h-10 sm:w-14 sm:h-14 rounded-xl sm:rounded-2xl flex items-center justify-center border shadow-sm transition-transform group-hover:scale-105 z-10 ${styles.bg} ${styles.border}`}>
-                    <Icon className={`w-4 h-4 sm:w-6 sm:h-6 ${styles.text}`} />
+                  <div className={`absolute left-0 top-0 w-9 h-9 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl flex items-center justify-center border shadow-sm transition-transform group-hover:scale-105 z-10 ${styles.bg} ${styles.border}`}>
+                    <Icon className={`w-4 h-4 ${styles.text}`} />
                   </div>
 
-                  <Card className="card-professional overflow-hidden">
-                    <CardHeader className="py-3 sm:py-4 px-4 sm:px-6 bg-secondary/20 border-b border-border/50 flex flex-col sm:flex-row sm:items-center justify-between space-y-2 sm:space-y-0">
+                  <Card className="card-professional overflow-hidden py-0 gap-0">
+                    <CardHeader className="py-2.5 px-4 bg-secondary/20 border-b border-border/50 flex flex-col sm:flex-row sm:items-center justify-between space-y-1 sm:space-y-0">
                       <div>
-                        <CardTitle className="text-xs sm:text-sm font-bold tracking-tight">
+                        <CardTitle className="text-xs font-bold tracking-tight">
                           {event.category.replace(/_/g, ' ').toUpperCase()}
                         </CardTitle>
-                        <CardDescription className="text-[9px] sm:text-[10px] font-bold uppercase tracking-widest mt-1">
+                        <CardDescription className="text-[9px] font-bold uppercase tracking-widest mt-0.5">
                           {event.timestamp}
                         </CardDescription>
                       </div>
-                      <div className={`text-[9px] sm:text-[10px] font-black px-3 py-1 rounded-full uppercase tracking-tighter border w-fit ${styles.border} ${styles.text}`}>
+                      <div className={`text-[9px] font-black px-2 py-0.5 rounded-full uppercase tracking-tighter border w-fit ${styles.border} ${styles.text}`}>
                         {event.severity}
                       </div>
                     </CardHeader>
-                    <CardContent className="py-4 sm:py-5 px-4 sm:px-6">
-                      <p className="text-xs sm:text-sm font-medium leading-relaxed text-foreground/80">
+                    <CardContent className="py-3 px-4">
+                      <p className="text-xs font-medium leading-relaxed text-foreground/80">
                         {event.description}
                       </p>
                     </CardContent>

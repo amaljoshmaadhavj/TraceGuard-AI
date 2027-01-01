@@ -74,15 +74,15 @@ export default function StatisticsPage() {
 
   return (
     <AppLayout>
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-5 space-y-4">
         <PageHeader
           title="Statistics & Analytics"
           description="Detailed forensic metric distribution and threat intelligence analysis"
-          icon={<BarChart3 className="w-6 h-6 text-primary" />}
+          icon={<BarChart3 className="w-5 h-5 text-primary" />}
         />
 
         {/* Key Metrics */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
           <StatCard
             title="Total Events"
             value={stats?.total_events.toString() || "0"}
@@ -113,15 +113,15 @@ export default function StatisticsPage() {
           />
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {/* Category Distribution */}
-          <Card className="card-professional overflow-hidden">
-            <CardHeader className="bg-secondary/30 border-b border-border/50">
-              <CardTitle className="text-sm font-bold tracking-tight">Evidence Categories</CardTitle>
-              <CardDescription className="text-xs">Distribution of detected events by forensic type</CardDescription>
+          <Card className="card-professional overflow-hidden py-0 gap-0">
+            <CardHeader className="bg-secondary/30 border-b border-border/50 py-3">
+              <CardTitle className="text-xs font-bold tracking-tight">Evidence Categories</CardTitle>
+              <CardDescription className="text-[11px]">Distribution of detected events by forensic type</CardDescription>
             </CardHeader>
-            <CardContent className="pt-6">
-              <ResponsiveContainer width="100%" height={300}>
+            <CardContent className="pt-4 pb-4">
+              <ResponsiveContainer width="100%" height={220}>
                 <BarChart data={categoryData}>
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
                   <XAxis 
@@ -149,30 +149,31 @@ export default function StatisticsPage() {
                     }}
                     cursor={{fill: 'var(--secondary)', opacity: 0.5}}
                   />
-                  <Bar dataKey="value" fill="var(--primary)" radius={[4, 4, 0, 0]} barSize={40} />
+                  <Bar dataKey="value" fill="var(--primary)" radius={[4, 4, 0, 0]} barSize={32} isAnimationActive={false} />
                 </BarChart>
               </ResponsiveContainer>
             </CardContent>
           </Card>
 
           {/* Severity Pie */}
-          <Card className="card-professional overflow-hidden">
-            <CardHeader className="bg-secondary/30 border-b border-border/50">
-              <CardTitle className="text-sm font-bold tracking-tight">Severity Profile</CardTitle>
-              <CardDescription className="text-xs">Threat level distribution across current investigation</CardDescription>
+          <Card className="card-professional overflow-hidden py-0 gap-0">
+            <CardHeader className="bg-secondary/30 border-b border-border/50 py-3">
+              <CardTitle className="text-xs font-bold tracking-tight">Severity Profile</CardTitle>
+              <CardDescription className="text-[11px]">Threat level distribution across current investigation</CardDescription>
             </CardHeader>
-            <CardContent className="pt-6">
-              <ResponsiveContainer width="100%" height={300}>
+            <CardContent className="pt-4 pb-4">
+              <ResponsiveContainer width="100%" height={220}>
                 <PieChart>
                   <Pie
                     data={severityData}
                     cx="50%"
                     cy="50%"
-                    innerRadius={70}
-                    outerRadius={90}
-                    paddingAngle={8}
+                    innerRadius={52}
+                    outerRadius={72}
+                    paddingAngle={6}
                     dataKey="value"
                     stroke="none"
+                    isAnimationActive={false}
                   >
                     {severityData.map((entry, index) => (
                       <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
@@ -198,20 +199,20 @@ export default function StatisticsPage() {
         </div>
 
         {/* MITRE Techniques */}
-        <Card className="card-professional overflow-hidden">
-          <CardHeader className="bg-secondary/30 border-b border-border/50">
-            <CardTitle className="text-sm font-bold tracking-tight flex items-center gap-2">
-              <Shield className="w-4 h-4 text-primary" />
+        <Card className="card-professional overflow-hidden py-0 gap-0">
+          <CardHeader className="bg-secondary/30 border-b border-border/50 py-3">
+            <CardTitle className="text-xs font-bold tracking-tight flex items-center gap-2">
+              <Shield className="w-3.5 h-3.5 text-primary" />
               Detected MITRE ATT&CK Techniques
             </CardTitle>
-            <CardDescription className="text-xs">Identified adversarial patterns and vectors</CardDescription>
+            <CardDescription className="text-[11px]">Identified adversarial patterns and vectors</CardDescription>
           </CardHeader>
-          <CardContent className="pt-6">
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+          <CardContent className="py-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
               {stats?.techniques_list.map((tech, idx) => (
-                <div key={idx} className="flex items-center gap-3 p-4 rounded-xl border border-border bg-secondary/20 hover:bg-secondary/40 transition-colors group">
+                <div key={idx} className="flex items-center gap-2.5 p-2.5 rounded-lg border border-border bg-secondary/20 hover:bg-secondary/40 transition-colors group">
                   <div className="w-1.5 h-1.5 rounded-full bg-primary group-hover:scale-125 transition-transform" />
-                  <span className="text-xs font-semibold text-foreground/80">{tech}</span>
+                  <span className="text-[11px] font-semibold text-foreground/80">{tech}</span>
                 </div>
               ))}
               {(!stats || stats.techniques_list.length === 0) && (

@@ -77,11 +77,6 @@ export default function InvestigationPage() {
     e.preventDefault()
     if (!query.trim() || loading) return
 
-    if (uploadedFiles.length === 0) {
-      setError('Please upload evidence artifacts first.')
-      return
-    }
-
     const userMessage: Message = {
       id: `msg-${Date.now()}`,
       type: 'user',
@@ -147,53 +142,54 @@ export default function InvestigationPage() {
 
   return (
     <AppLayout>
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-5 h-[calc(100vh-4rem)] lg:h-screen flex flex-col space-y-5">
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-4 h-[calc(100vh-4rem)] lg:h-screen flex flex-col space-y-3">
         <PageHeader
           title="Analysis Lab"
           description="Interactive investigation of forensic artifacts using AI-powered pattern recognition"
-          icon={<Microscope className="w-6 h-6 text-primary" />}
+          icon={<Microscope className="w-5 h-5 text-primary" />}
+          className="mb-1"
           action={
             <div className="flex items-center gap-2 w-full sm:w-auto">
               <Sheet>
                 <SheetTrigger asChild>
-                  <Button variant="outline" size="icon" className="lg:hidden h-11 w-11 shrink-0 bg-background/50 border-border">
-                    <Database className="w-5 h-5 text-primary" />
+                  <Button variant="outline" size="icon" className="lg:hidden h-9 w-9 shrink-0 bg-background/50 border-border">
+                    <Database className="w-4 h-4 text-primary" />
                   </Button>
                 </SheetTrigger>
-                <SheetContent side="right" className="w-[300px] bg-background border-l border-sidebar-border p-0 flex flex-col">
-                  <SheetHeader className="p-6 border-b border-sidebar-border bg-secondary/20">
-                    <SheetTitle className="text-sm font-bold uppercase tracking-widest flex items-center gap-2">
-                      <Database className="w-4 h-4 text-primary" />
+                <SheetContent side="right" className="w-[260px] bg-background border-l border-sidebar-border p-0 flex flex-col">
+                  <SheetHeader className="p-4 border-b border-sidebar-border bg-secondary/20">
+                    <SheetTitle className="text-xs font-bold uppercase tracking-widest flex items-center gap-2">
+                      <Database className="w-3.5 h-3.5 text-primary" />
                       Ingested Artifacts
                     </SheetTitle>
                   </SheetHeader>
-                  <div className="flex-1 overflow-y-auto p-4">
-                    <div className="space-y-3">
+                  <div className="flex-1 overflow-y-auto p-3">
+                    <div className="space-y-2">
                       {filesLoading ? (
-                        <div className="flex flex-col items-center justify-center py-12 gap-3">
-                          <Activity className="w-6 h-6 animate-spin text-muted-foreground/30" />
+                        <div className="flex flex-col items-center justify-center py-8 gap-2">
+                          <Activity className="w-5 h-5 animate-spin text-muted-foreground/30" />
                           <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground/40">Syncing...</span>
                         </div>
                       ) : uploadedFiles.length === 0 ? (
-                        <div className="text-center py-12 border-2 border-dashed border-border rounded-xl bg-secondary/10 px-4">
-                          <FileText className="w-8 h-8 text-muted-foreground/30 mx-auto mb-3" />
-                          <p className="text-xs font-bold text-muted-foreground/60 uppercase tracking-wider mb-4">No data ingested</p>
+                        <div className="text-center py-8 border border-dashed border-border rounded-lg bg-secondary/10 px-3">
+                          <FileText className="w-6 h-6 text-muted-foreground/30 mx-auto mb-2" />
+                          <p className="text-[10px] font-bold text-muted-foreground/60 uppercase tracking-wider mb-3">No new uploads</p>
                           <Link href="/upload">
-                            <Button size="sm" variant="outline" className="text-[10px] font-bold uppercase tracking-widest">
+                            <Button size="sm" variant="outline" className="h-7 px-3 text-[10px] font-bold uppercase tracking-widest">
                               Ingest Data
                             </Button>
                           </Link>
                         </div>
                       ) : (
                         uploadedFiles.map((file) => (
-                          <div key={file.id} className="p-3 rounded-xl bg-card border border-border group hover:border-primary/50 transition-colors">
-                            <div className="flex items-start gap-3">
-                              <div className="w-8 h-8 rounded-lg bg-secondary flex items-center justify-center text-muted-foreground group-hover:bg-primary group-hover:text-primary-foreground transition-colors">
-                                <FileText className="w-4 h-4" />
+                          <div key={file.id} className="p-2.5 rounded-lg bg-card border border-border group hover:border-primary/50 transition-colors">
+                            <div className="flex items-start gap-2.5">
+                              <div className="w-7 h-7 rounded-md bg-secondary flex items-center justify-center text-muted-foreground group-hover:bg-primary group-hover:text-primary-foreground transition-colors shrink-0">
+                                <FileText className="w-3.5 h-3.5" />
                               </div>
                               <div className="flex-1 min-w-0">
                                 <p className="text-xs font-bold truncate leading-tight">{file.filename}</p>
-                                <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-widest mt-1">{file.category}</p>
+                                <p className="text-[9px] font-medium text-muted-foreground uppercase tracking-widest mt-0.5">{file.category}</p>
                               </div>
                             </div>
                           </div>
@@ -204,44 +200,44 @@ export default function InvestigationPage() {
                 </SheetContent>
               </Sheet>
               <Link href="/upload" className="flex-1 sm:flex-none">
-                <Button className="font-bold h-11 px-6 shadow-lg shadow-primary/10 w-full">Upload New Evidence</Button>
+                <Button size="sm" className="font-semibold h-9 px-4 text-xs shadow-sm shadow-primary/10 w-full">Upload New Evidence</Button>
               </Link>
             </div>
           }
         />
 
-        <div className="grid grid-cols-1 lg:grid-cols-4 gap-8 flex-1 min-h-0">
+        <div className="grid grid-cols-1 lg:grid-cols-4 gap-4 flex-1 min-h-0">
           {/* Artifacts Panel - Desktop Only */}
-          <Card className="hidden lg:flex lg:col-span-1 flex-col card-professional overflow-hidden">
-            <CardHeader className="bg-secondary/30 border-b border-border/50">
-              <CardTitle className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Ingested Artifacts</CardTitle>
+          <Card className="hidden lg:flex lg:col-span-1 flex-col card-professional overflow-hidden py-0 gap-0">
+            <CardHeader className="bg-secondary/30 border-b border-border/50 py-2.5 px-3.5">
+              <CardTitle className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Ingested Artifacts</CardTitle>
             </CardHeader>
-            <CardContent className="flex-1 overflow-y-auto p-4 space-y-3">
+            <CardContent className="flex-1 overflow-y-auto p-3 space-y-2">
               {filesLoading ? (
-                <div className="flex flex-col items-center justify-center py-12 gap-3">
-                  <Activity className="w-6 h-6 animate-spin text-muted-foreground/30" />
+                <div className="flex flex-col items-center justify-center py-8 gap-2">
+                  <Activity className="w-5 h-5 animate-spin text-muted-foreground/30" />
                   <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground/40">Syncing...</span>
                 </div>
               ) : uploadedFiles.length === 0 ? (
-                <div className="text-center py-12 border-2 border-dashed border-border rounded-xl bg-secondary/10">
-                  <FileText className="w-8 h-8 text-muted-foreground/30 mx-auto mb-3" />
-                  <p className="text-xs font-bold text-muted-foreground/60 uppercase tracking-wider mb-4">No data ingested</p>
+                <div className="text-center py-8 border border-dashed border-border rounded-lg bg-secondary/10 px-3">
+                  <FileText className="w-6 h-6 text-muted-foreground/30 mx-auto mb-2" />
+                  <p className="text-[10px] font-bold text-muted-foreground/60 uppercase tracking-wider mb-3">No new uploads</p>
                   <Link href="/upload">
-                    <Button size="sm" variant="outline" className="text-[10px] font-bold uppercase tracking-widest">
+                    <Button size="sm" variant="outline" className="h-7 px-3 text-[10px] font-bold uppercase tracking-widest">
                       Ingest Data
                     </Button>
                   </Link>
                 </div>
               ) : (
                 uploadedFiles.map((file) => (
-                  <div key={file.id} className="p-4 rounded-xl bg-card border border-border group hover:border-primary/50 transition-colors">
-                    <div className="flex items-start gap-3">
-                      <div className="w-8 h-8 rounded-lg bg-secondary flex items-center justify-center text-muted-foreground group-hover:bg-primary group-hover:text-primary-foreground transition-colors">
-                        <FileText className="w-4 h-4" />
+                  <div key={file.id} className="p-2.5 rounded-lg bg-card border border-border group hover:border-primary/50 transition-colors">
+                    <div className="flex items-start gap-2.5">
+                      <div className="w-7 h-7 rounded-md bg-secondary flex items-center justify-center text-muted-foreground group-hover:bg-primary group-hover:text-primary-foreground transition-colors shrink-0">
+                        <FileText className="w-3.5 h-3.5" />
                       </div>
                       <div className="flex-1 min-w-0">
                         <p className="text-xs font-bold truncate leading-tight">{file.filename}</p>
-                        <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-widest mt-1">{file.category}</p>
+                        <p className="text-[9px] font-medium text-muted-foreground uppercase tracking-widest mt-0.5">{file.category}</p>
                       </div>
                     </div>
                   </div>
@@ -251,36 +247,34 @@ export default function InvestigationPage() {
           </Card>
 
           {/* Analysis Hub */}
-          <Card className="lg:col-span-3 flex flex-col card-professional overflow-hidden">
-            <CardHeader className="bg-secondary/30 border-b border-border/50">
-              <div className="flex items-center gap-3">
-                <MessageSquare className="w-4 h-4 text-primary" />
-                <CardTitle className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Interactive Investigation Hub</CardTitle>
+          <Card className="lg:col-span-3 flex flex-col card-professional overflow-hidden py-0 gap-0">
+            <CardHeader className="bg-secondary/30 border-b border-border/50 py-2.5 px-4">
+              <div className="flex items-center gap-2">
+                <MessageSquare className="w-3.5 h-3.5 text-primary" />
+                <CardTitle className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Interactive Investigation Hub</CardTitle>
               </div>
             </CardHeader>
 
-            <CardContent className="flex-1 overflow-y-auto p-6 space-y-6">
+            <CardContent className="flex-1 overflow-y-auto p-4 space-y-4">
               {messages.length === 0 ? (
-                <div className="flex flex-col items-center justify-center h-full text-center max-w-sm mx-auto space-y-6 opacity-40">
-                  <div className="w-20 h-20 rounded-full bg-secondary flex items-center justify-center">
-                    <Microscope className="w-10 h-10 text-muted-foreground" />
+                <div className="flex flex-col items-center justify-center h-full text-center max-w-xs mx-auto space-y-3 opacity-50">
+                  <div className="w-14 h-14 rounded-full bg-secondary flex items-center justify-center">
+                    <Microscope className="w-7 h-7 text-muted-foreground" />
                   </div>
                   <div>
-                    <h3 className="text-sm font-bold uppercase tracking-widest mb-2">Awaiting Inquiry</h3>
-                    <p className="text-xs font-medium leading-relaxed">
-                      {uploadedFiles.length === 0
-                        ? 'Please ingest evidence artifacts to begin analysis.'
-                        : 'Pose a question about your forensic dataset to initialize analysis.'}
+                    <h3 className="text-xs font-bold uppercase tracking-widest mb-1">Awaiting Inquiry</h3>
+                    <p className="text-[11px] font-medium leading-relaxed">
+                      Pose a question about your forensic dataset to initialize analysis.
                     </p>
                   </div>
                 </div>
               ) : (
                 messages.map((msg) => (
-                  <div key={msg.id} className={`flex gap-4 ${msg.type === 'user' ? 'justify-end' : 'justify-start'}`}>
+                  <div key={msg.id} className={`flex gap-3 ${msg.type === 'user' ? 'justify-end' : 'justify-start'}`}>
                     {msg.type === 'user' ? (
-                      <div className="max-w-[80%] px-5 py-3 rounded-2xl bg-primary text-primary-foreground shadow-sm">
-                        <p className="text-sm font-medium leading-relaxed">{msg.content}</p>
-                        <p className="text-[10px] mt-2 font-bold uppercase tracking-widest opacity-60">{msg.timestamp.toLocaleTimeString()}</p>
+                      <div className="max-w-[80%] px-4 py-2.5 rounded-xl bg-primary text-primary-foreground shadow-sm">
+                        <p className="text-xs sm:text-sm font-medium leading-relaxed">{msg.content}</p>
+                        <p className="text-[9px] mt-1 font-bold uppercase tracking-widest opacity-60">{msg.timestamp.toLocaleTimeString()}</p>
                       </div>
                     ) : msg.isTimeline && msg.timelineData ? (
                       <div className="w-full">
@@ -293,9 +287,9 @@ export default function InvestigationPage() {
                         />
                       </div>
                     ) : (
-                      <div className="max-w-[85%] px-6 py-4 rounded-2xl bg-secondary/50 border border-border shadow-sm">
-                        <p className="text-sm font-medium leading-relaxed text-foreground/90 whitespace-pre-wrap">{msg.content}</p>
-                        <p className="text-[10px] mt-3 font-bold uppercase tracking-widest text-muted-foreground">{msg.timestamp.toLocaleTimeString()}</p>
+                      <div className="max-w-[85%] px-4 py-3 rounded-xl bg-secondary/50 border border-border shadow-sm">
+                        <p className="text-xs sm:text-sm font-medium leading-relaxed text-foreground/90 whitespace-pre-wrap">{msg.content}</p>
+                        <p className="text-[9px] mt-2 font-bold uppercase tracking-widest text-muted-foreground">{msg.timestamp.toLocaleTimeString()}</p>
                       </div>
                     )}
                   </div>
@@ -304,53 +298,53 @@ export default function InvestigationPage() {
 
               {loading && (
                 <div className="flex justify-start">
-                  <div className="bg-secondary/50 border border-border px-6 py-4 rounded-2xl flex items-center gap-3">
-                    <Loader className="w-4 h-4 animate-spin text-primary" />
-                    <span className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Analyzing Pattern...</span>
+                  <div className="bg-secondary/50 border border-border px-4 py-2.5 rounded-xl flex items-center gap-2.5">
+                    <Loader className="w-3.5 h-3.5 animate-spin text-primary" />
+                    <span className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground">Analyzing Pattern...</span>
                   </div>
                 </div>
               )}
 
               {error && (
-                <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 dark:bg-rose-950/20 dark:border-rose-900/30 flex gap-3 mx-auto max-w-md">
-                  <AlertCircle className="w-5 h-5 text-rose-600 flex-shrink-0" />
-                  <p className="text-xs font-bold text-rose-700 dark:text-rose-400 uppercase tracking-wider">{error}</p>
+                <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 dark:bg-rose-950/20 dark:border-rose-900/30 flex gap-2.5 mx-auto max-w-md">
+                  <AlertCircle className="w-4 h-4 text-rose-600 flex-shrink-0" />
+                  <p className="text-[11px] font-bold text-rose-700 dark:text-rose-400 uppercase tracking-wider">{error}</p>
                 </div>
               )}
 
               <div ref={messagesEndRef} />
             </CardContent>
 
-            <div className="p-6 bg-secondary/10 border-t border-border/50">
-              <form onSubmit={handleSubmitQuery} className="flex gap-3 relative">
+            <div className="p-3.5 bg-secondary/10 border-t border-border/50">
+              <form onSubmit={handleSubmitQuery} className="flex gap-2 relative">
                 <Input
                   ref={queryInputRef}
                   placeholder="Pose a forensic inquiry..."
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  disabled={loading || uploadedFiles.length === 0}
-                  className="flex-1 h-12 px-5 bg-card border-border shadow-sm focus-visible:ring-primary/20 rounded-xl font-medium"
+                  disabled={loading}
+                  className="flex-1 h-10 px-4 text-xs sm:text-sm bg-card border-border shadow-sm focus-visible:ring-primary/20 rounded-lg font-medium"
                 />
                 <Button
                   type="submit"
-                  disabled={loading || !query.trim() || uploadedFiles.length === 0}
-                  className="h-12 w-12 rounded-xl p-0 flex items-center justify-center transition-all active:scale-95"
+                  disabled={loading || !query.trim()}
+                  className="h-10 w-10 rounded-lg p-0 flex items-center justify-center transition-all active:scale-95"
                 >
                   {loading ? (
-                    <Loader className="w-5 h-5 animate-spin" />
+                    <Loader className="w-4 h-4 animate-spin" />
                   ) : (
-                    <Send className="w-5 h-5" />
+                    <Send className="w-4 h-4" />
                   )}
                 </Button>
               </form>
-              <div className="flex items-center gap-4 mt-3 px-1 overflow-x-auto no-scrollbar">
+              <div className="flex items-center gap-3 mt-2 px-1 overflow-x-auto no-scrollbar">
                 {['Suspicious patterns', 'Credential access', 'MITRE ATT&CK'].map((tip) => (
                   <button
                     key={tip}
                     type="button"
                     onClick={() => setQuery(tip)}
-                    disabled={loading || uploadedFiles.length === 0}
-                    className="whitespace-nowrap text-[10px] font-bold uppercase tracking-widest text-muted-foreground/60 hover:text-primary transition-colors"
+                    disabled={loading}
+                    className="whitespace-nowrap text-[9px] font-bold uppercase tracking-widest text-muted-foreground/60 hover:text-primary transition-colors"
                   >
                     {tip}
                   </button>

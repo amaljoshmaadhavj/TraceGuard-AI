@@ -26,29 +26,29 @@ export default function SettingsPage() {
 
   return (
     <AppLayout>
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-5 space-y-4">
         <PageHeader
           title="Settings & Configuration"
           description="Manage your account preferences, security protocols, and forensic engine parameters"
-          icon={<Settings className="w-6 h-6 text-primary" />}
+          icon={<Settings className="w-5 h-5 text-primary" />}
         />
 
-        <Tabs defaultValue="general" className="space-y-8">
-          <TabsList className="inline-flex h-12 items-center justify-start rounded-xl bg-secondary/30 p-1 text-muted-foreground w-full sm:w-auto">
-            <TabsTrigger value="general" className="px-6 rounded-lg data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm transition-all text-xs font-bold uppercase tracking-widest gap-2">
-              <User className="w-3.5 h-3.5" />
+        <Tabs defaultValue="general" className="space-y-5">
+          <TabsList className="inline-flex h-10 items-center justify-start rounded-lg bg-secondary/30 p-1 text-muted-foreground w-full sm:w-auto">
+            <TabsTrigger value="general" className="px-4 rounded-md data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm transition-all text-[11px] font-bold uppercase tracking-widest gap-1.5">
+              <User className="w-3 h-3" />
               Profile
             </TabsTrigger>
-            <TabsTrigger value="notifications" className="px-6 rounded-lg data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm transition-all text-xs font-bold uppercase tracking-widest gap-2">
-              <Bell className="w-3.5 h-3.5" />
+            <TabsTrigger value="notifications" className="px-4 rounded-md data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm transition-all text-[11px] font-bold uppercase tracking-widest gap-1.5">
+              <Bell className="w-3 h-3" />
               Alerts
             </TabsTrigger>
-            <TabsTrigger value="analysis" className="px-6 rounded-lg data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm transition-all text-xs font-bold uppercase tracking-widest gap-2">
-              <Database className="w-3.5 h-3.5" />
+            <TabsTrigger value="analysis" className="px-4 rounded-md data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm transition-all text-[11px] font-bold uppercase tracking-widest gap-1.5">
+              <Database className="w-3 h-3" />
               Engine
             </TabsTrigger>
-            <TabsTrigger value="privacy" className="px-6 rounded-lg data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm transition-all text-xs font-bold uppercase tracking-widest gap-2">
-              <Lock className="w-3.5 h-3.5" />
+            <TabsTrigger value="privacy" className="px-4 rounded-md data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm transition-all text-[11px] font-bold uppercase tracking-widest gap-1.5">
+              <Lock className="w-3 h-3" />
               Security
             </TabsTrigger>
           </TabsList>

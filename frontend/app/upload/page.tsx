@@ -134,37 +134,37 @@ export default function UploadPage() {
 
   return (
     <AppLayout>
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-5 space-y-4">
         <PageHeader
           title="Evidence Ingestion"
           description="Upload digital artifacts for forensic analysis and pattern recognition"
-          icon={<Upload className="w-6 h-6 text-primary" />}
+          icon={<Upload className="w-5 h-5 text-primary" />}
         />
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
           {/* Upload Area */}
-          <Card className="lg:col-span-2 card-professional overflow-hidden">
-            <CardHeader className="bg-secondary/30 border-b border-border/50">
-              <CardTitle className="text-sm font-bold tracking-tight">File Ingestion</CardTitle>
-              <CardDescription className="text-xs">Drag artifacts or click to browse</CardDescription>
+          <Card className="lg:col-span-2 card-professional overflow-hidden py-0 gap-0">
+            <CardHeader className="bg-secondary/30 border-b border-border/50 py-3">
+              <CardTitle className="text-xs font-bold tracking-tight">File Ingestion</CardTitle>
+              <CardDescription className="text-[11px]">Drag artifacts or click to browse</CardDescription>
             </CardHeader>
-            <CardContent className="p-8 space-y-6">
+            <CardContent className="p-5 space-y-4">
               <div
                 onDragEnter={handleDrag}
                 onDragLeave={handleDrag}
                 onDragOver={handleDrag}
                 onDrop={handleDrop}
-                className={`relative border-2 border-dashed rounded-2xl p-12 text-center transition-all duration-200 ${
+                className={`relative border-2 border-dashed rounded-xl p-8 text-center transition-all duration-200 ${
                   dragActive
                     ? 'border-primary bg-primary/5 scale-[1.01]'
                     : 'border-border bg-secondary/20 hover:border-primary/50'
                 }`}
               >
-                <div className="w-16 h-16 rounded-full bg-background border border-border flex items-center justify-center mx-auto mb-6 shadow-sm">
-                  <Upload className="w-8 h-8 text-muted-foreground" />
+                <div className="w-12 h-12 rounded-full bg-background border border-border flex items-center justify-center mx-auto mb-4 shadow-sm">
+                  <Upload className="w-5 h-5 text-muted-foreground" />
                 </div>
-                <h3 className="text-lg font-bold mb-2">Drop forensic artifacts here</h3>
-                <p className="text-sm text-muted-foreground mb-8 max-w-xs mx-auto">
+                <h3 className="text-sm font-bold mb-1">Drop forensic artifacts here</h3>
+                <p className="text-xs text-muted-foreground mb-5 max-w-xs mx-auto">
                   Supports system event logs, network captures, and digital evidence files.
                 </p>
                 <input
@@ -178,8 +178,8 @@ export default function UploadPage() {
                 />
                 <Button
                   variant="outline"
-                  size="lg"
-                  className="px-8 font-semibold"
+                  size="sm"
+                  className="h-9 px-5 text-xs font-semibold"
                   onClick={handleSelectFilesClick}
                 >
                   Select Artifacts
@@ -214,16 +214,16 @@ export default function UploadPage() {
           </Card>
 
           {/* Options Panel */}
-          <div className="space-y-6">
-            <Card className="card-professional overflow-hidden">
-              <CardHeader className="bg-secondary/30 border-b border-border/50">
-                <CardTitle className="text-sm font-bold tracking-tight">Analysis Configuration</CardTitle>
+          <div className="space-y-4">
+            <Card className="card-professional overflow-hidden py-0 gap-0">
+              <CardHeader className="bg-secondary/30 border-b border-border/50 py-3">
+                <CardTitle className="text-xs font-bold tracking-tight">Analysis Configuration</CardTitle>
               </CardHeader>
-              <CardContent className="p-6 space-y-6">
-                <div className="space-y-2">
-                  <Label htmlFor="category" className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Forensic Category</Label>
+              <CardContent className="p-4 space-y-4">
+                <div className="space-y-1.5">
+                  <Label htmlFor="category" className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Forensic Category</Label>
                   <Select value={category} onValueChange={setCategory}>
-                    <SelectTrigger id="category" className="h-11">
+                    <SelectTrigger id="category" className="h-9 text-xs">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -246,14 +246,14 @@ export default function UploadPage() {
                   </div>
                 )}
 
-                <div className="space-y-2">
-                  <Label htmlFor="notes" className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Investigation Notes</Label>
+                <div className="space-y-1.5">
+                  <Label htmlFor="notes" className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Investigation Notes</Label>
                   <Textarea
                     id="notes"
                     placeholder="Provide context for the forensic engine..."
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
-                    className="resize-none h-32 text-sm"
+                    className="resize-none h-24 text-xs"
                   />
                 </div>
 
@@ -272,7 +272,7 @@ export default function UploadPage() {
                 )}
 
                 <Button
-                  className="w-full h-12 font-bold shadow-lg shadow-primary/10"
+                  className="w-full h-9 text-xs font-bold shadow-md shadow-primary/10"
                   disabled={files.length === 0 || uploading}
                   onClick={handleStartAnalysis}
                 >

@@ -17,14 +17,14 @@ export function PageHeader({
   className,
 }: PageHeaderProps) {
   return (
-    <div className={cn('mb-6', className)}>
-      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-        <div className="flex items-start gap-3">
+    <div className={cn('mb-4', className)}>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-start gap-2.5">
           {icon && <div className="text-primary mt-0.5">{icon}</div>}
           <div>
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight">{title}</h1>
+            <h1 className="text-lg sm:text-xl font-bold tracking-tight leading-tight">{title}</h1>
             {description && (
-              <p className="text-xs sm:text-sm text-muted-foreground mt-1">{description}</p>
+              <p className="text-xs text-muted-foreground mt-0.5">{description}</p>
             )}
           </div>
         </div>

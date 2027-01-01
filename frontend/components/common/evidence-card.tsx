@@ -43,15 +43,15 @@ export function EvidenceCard({
       )}
       onClick={onClick}
     >
-      <CardContent className="p-5">
-        <div className="space-y-4">
-          <div className="flex items-start justify-between gap-4">
-            <div className="w-10 h-10 rounded-lg bg-secondary flex items-center justify-center text-muted-foreground group-hover:bg-primary group-hover:text-primary-foreground transition-colors duration-300">
+      <CardContent className="p-3.5">
+        <div className="space-y-2.5">
+          <div className="flex items-start justify-between gap-2.5">
+            <div className="w-8 h-8 rounded-md bg-secondary flex items-center justify-center text-muted-foreground group-hover:bg-primary group-hover:text-primary-foreground transition-colors duration-300 shrink-0">
               {getIcon()}
             </div>
             <div className="flex-1 min-w-0">
-              <h3 className="font-bold text-sm truncate leading-tight">{title}</h3>
-              <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-widest mt-1">Ref: {id.slice(0, 8)}</p>
+              <h3 className="font-bold text-xs truncate leading-tight">{title}</h3>
+              <p className="text-[9px] font-medium text-muted-foreground uppercase tracking-widest mt-0.5">Ref: {id.slice(0, 8)}</p>
             </div>
           </div>
 
@@ -59,13 +59,13 @@ export function EvidenceCard({
             <StatusBadge status={status} />
             {confidence !== undefined && (
               <div className="flex flex-col items-end">
-                <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Match</span>
-                <span className="text-xs font-black">{confidence}%</span>
+                <span className="text-[9px] font-bold text-muted-foreground uppercase tracking-wider">Match</span>
+                <span className="text-[11px] font-black">{confidence}%</span>
               </div>
             )}
           </div>
 
-          <div className="flex items-center justify-between text-[10px] font-medium text-muted-foreground uppercase tracking-wide">
+          <div className="flex items-center justify-between text-[9px] font-medium text-muted-foreground uppercase tracking-wide">
             <span>Entry Date</span>
             <span>{uploadDate}</span>
           </div>
