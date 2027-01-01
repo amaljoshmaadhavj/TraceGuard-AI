@@ -39,17 +39,22 @@ class InvestigationAnalyzer:
     
     def __init__(self, 
                  vectordb_dir: str = "./vectordb",
-                 ollama_url: str = "http://localhost:11434"):
+                 ollama_url: str = "http://localhost:11434",
+                 model: Optional[str] = None):
         """
         Initialize analyzer.
         
         Args:
             vectordb_dir: FAISS vector DB directory
             ollama_url: Ollama service endpoint
+            model: Ollama model name (defaults to OLLAMA_MODEL env var or llama3.2:1b)
         """
+        import os
+        selected_model = model or os.getenv("OLLAMA_MODEL", "llama3.2:1b")
         self.pipeline = RAGPipeline(
             vectordb_dir=vectordb_dir,
             ollama_url=ollama_url,
+            model=selected_model,
             top_k=3
         )
     
@@ -78,8 +83,8 @@ class InvestigationAnalyzer:
         # Get evidence for analysis
         evidence = self.pipeline.debug_evidence(normalized_query)
         
-        # Generate response
-        response = self.pipeline.answer_query(normalized_query)
+        # Generate response reusing retrieved evidence
+        response = self.pipeline.answer_query(normalized_query, evidence=evidence)
         
         # Extract techniques from evidence and response
         techniques = self._extract_techniques(evidence, response)

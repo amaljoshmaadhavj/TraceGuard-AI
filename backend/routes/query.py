@@ -197,6 +197,12 @@ Provide a 2-3 sentence summary of the attack sequence and key findings."""
     
     except HTTPException:
         raise
+    except TimeoutError as e:
+        logger.error(f"Query timeout: {e}")
+        raise HTTPException(status_code=504, detail=f"{e}. Try a shorter question or check Ollama performance.")
+    except ConnectionError as e:
+        logger.error(f"Ollama connection error: {e}")
+        raise HTTPException(status_code=503, detail=f"{e}. Make sure 'ollama serve' is running.")
     except Exception as e:
         logger.error(f"Query error: {e}")
         raise HTTPException(status_code=500, detail=str(e))

@@ -23,7 +23,9 @@ class OllamaClient:
     def __init__(self, 
                  base_url: str = "http://localhost:11434",
                  model: str = "llama3.2:1b",
-                 timeout: int = 120):
+                 timeout: int = 180,
+                 max_tokens: int = 400,
+                 num_ctx: int = 2048):
         """
         Initialize Ollama client.
         
@@ -31,12 +33,16 @@ class OllamaClient:
             base_url: Ollama service endpoint
             model: Model name (must be pulled in Ollama)
             timeout: Request timeout in seconds
+            max_tokens: Maximum tokens to generate per response (num_predict)
+            num_ctx: Context window size (keeps VRAM usage manageable)
         """
         self.base_url = base_url.rstrip('/')
         self.model = model
         self.timeout = timeout
+        self.max_tokens = max_tokens
+        self.num_ctx = num_ctx
         
-        logger.info(f"Initialized OllamaClient: {base_url} (model: {model})")
+        logger.info(f"Initialized OllamaClient: {base_url} (model: {model}, num_ctx: {num_ctx}, max_tokens: {max_tokens})")
     
     def is_available(self) -> bool:
         """
@@ -75,8 +81,13 @@ class OllamaClient:
                 "model": self.model,
                 "prompt": prompt,
                 "stream": False,
-                "temperature": temperature,
-                "top_p": top_p,
+                "keep_alive": "10m",
+                "options": {
+                    "temperature": temperature,
+                    "top_p": top_p,
+                    "num_predict": self.max_tokens,
+                    "num_ctx": self.num_ctx,
+                },
             }
             
             logger.debug(f"Sending request to {self.base_url}/api/generate")
@@ -125,7 +136,12 @@ class OllamaClient:
                 "model": self.model,
                 "prompt": prompt,
                 "stream": True,
-                "temperature": temperature,
+                "keep_alive": "10m",
+                "options": {
+                    "temperature": temperature,
+                    "num_predict": self.max_tokens,
+                    "num_ctx": self.num_ctx,
+                },
             }
             
             response = requests.post(

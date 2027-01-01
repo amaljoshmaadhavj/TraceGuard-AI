@@ -50,7 +50,9 @@ class RAGPipeline:
         self.llm_client = OllamaClient(
             base_url=ollama_url,
             model=model,
-            timeout=120
+            timeout=180,
+            max_tokens=400,
+            num_ctx=2048
         )
     
     def is_ready(self) -> bool:
@@ -70,22 +72,24 @@ class RAGPipeline:
         
         return retriever_ok and llm_ok
     
-    def answer_query(self, query: str) -> str:
+    def answer_query(self, query: str, evidence: Optional[List[Dict]] = None) -> str:
         """
         Answer an investigator query using RAG.
         
         Args:
             query: Investigator question
+            evidence: Optional pre-retrieved evidence list to avoid duplicate search
             
         Returns:
             Investigation summary with recommendations
         """
         if not self.retriever or not self.retriever.is_ready():
-            return "Error: Vector database not loaded. Run Stage 3 (03_init_vector_db.py) first."
+            return "Error: Vector database not loaded. Run initialize_vectordb.py first."
         
-        # Retrieve relevant evidence
-        logger.info(f"Retrieving evidence for query: {query[:80]}...")
-        evidence = self.retriever.retrieve_evidence(query, top_k=self.top_k)
+        # Retrieve relevant evidence only if not already provided
+        if evidence is None:
+            logger.info(f"Retrieving evidence for query: {query[:80]}...")
+            evidence = self.retriever.retrieve_evidence(query, top_k=self.top_k)
         
         if not evidence:
             return "No relevant evidence found for this query."
