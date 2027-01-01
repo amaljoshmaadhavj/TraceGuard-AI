@@ -26,11 +26,11 @@ export default function SettingsPage() {
 
   return (
     <AppLayout>
-      <div className="max-w-5xl mx-auto px-4 lg:px-8 py-8 space-y-8">
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
         <PageHeader
           title="Settings & Configuration"
           description="Manage your account preferences, security protocols, and forensic engine parameters"
-          icon={<Settings className="w-8 h-8 text-primary" />}
+          icon={<Settings className="w-6 h-6 text-primary" />}
         />
 
         <Tabs defaultValue="general" className="space-y-8">

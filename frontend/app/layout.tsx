@@ -50,7 +50,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" suppressHydrationWarning className={`${geist.variable} ${geistMono.variable} ${inter.variable} ${orbitron.variable}`}>
-      <body className="font-sans antialiased bg-background text-foreground text-[15px]">
+      <body className="font-sans antialiased bg-background text-foreground text-sm">
         <ThemeProvider attribute="class" defaultTheme="dark" enableSystem>
           {children}
           <Toaster />

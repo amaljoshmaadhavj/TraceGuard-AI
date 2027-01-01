@@ -9,12 +9,12 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
       {/* Sidebar - Desktop only */}
       <Sidebar />
 
-      <div className="flex-1 flex flex-col min-w-0">
+      <div className="flex-1 flex flex-col min-w-0 lg:pl-64">
         {/* Mobile Nav */}
         <MobileNav />
 
         {/* Main Content */}
-        <main className="flex-1 w-full lg:ml-64 pt-16 lg:pt-0">
+        <main className="flex-1 w-full pt-16 lg:pt-0">
           {children}
         </main>
       </div>

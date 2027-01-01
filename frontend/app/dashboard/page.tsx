@@ -73,15 +73,15 @@ export default function DashboardPage() {
 
   return (
     <AppLayout>
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
         <PageHeader
           title="Investigation Overview"
           description="Real-time monitoring of active forensic streams and system metrics"
-          icon={<Activity className="w-8 h-8 text-primary" />}
+          icon={<Activity className="w-6 h-6 text-primary" />}
         />
 
         {/* Key Statistics */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
           <StatCard
             title="Total Events"
             value={stats?.total_events.toString() || "0"}

@@ -147,11 +147,11 @@ export default function InvestigationPage() {
 
   return (
     <AppLayout>
-      <div className="max-w-7xl mx-auto px-4 lg:px-8 py-6 sm:py-8 h-[calc(100vh-4rem)] lg:h-[calc(100vh-2rem)] flex flex-col space-y-6 sm:space-y-8">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-5 h-[calc(100vh-4rem)] lg:h-screen flex flex-col space-y-5">
         <PageHeader
           title="Analysis Lab"
           description="Interactive investigation of forensic artifacts using AI-powered pattern recognition"
-          icon={<Microscope className="w-8 h-8 text-primary" />}
+          icon={<Microscope className="w-6 h-6 text-primary" />}
           action={
             <div className="flex items-center gap-2 w-full sm:w-auto">
               <Sheet>
