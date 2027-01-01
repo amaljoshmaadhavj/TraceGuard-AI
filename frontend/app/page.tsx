@@ -3,6 +3,7 @@ import { AppLayout } from '@/components/layout/app-layout'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { ShieldAlert, Zap, BarChart3, Lock, CheckCircle2, Search } from 'lucide-react'
+import { HomeStats } from '@/components/home-stats'
 
 const features = [
   {
@@ -66,19 +67,8 @@ export default function Home() {
           </div>
         </section>
 
-        {/* Stats Section */}
-        <section className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4 mb-8 sm:mb-10">
-          {[
-            { label: 'Cases Analyzed', value: '15,234' },
-            { label: 'Detection Accuracy', value: '99.8%' },
-            { label: 'Average Response', value: '< 2.0s' },
-          ].map((stat, i) => (
-            <div key={i} className="p-3.5 sm:p-4 rounded-xl border border-border bg-card/50 backdrop-blur-sm text-center">
-              <div className="text-xl sm:text-2xl font-bold tracking-tight mb-0.5">{stat.value}</div>
-              <div className="text-[10px] font-medium text-muted-foreground uppercase tracking-widest">{stat.label}</div>
-            </div>
-          ))}
-        </section>
+        {/* Live Stats Section */}
+        <HomeStats />
 
         {/* Features Section */}
         <section className="space-y-5 sm:space-y-6 mb-8 sm:mb-10">

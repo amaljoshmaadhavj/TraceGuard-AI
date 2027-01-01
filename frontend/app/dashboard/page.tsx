@@ -38,8 +38,8 @@ export default function DashboardPage() {
     async function fetchData() {
       try {
         const [statsRes, filesRes] = await Promise.all([
-          fetch(`${API_BASE_URL}/api/stats/`),
-          fetch(`${API_BASE_URL}/api/files/`)
+          fetch(`${API_BASE_URL}/api/stats/`, { cache: 'no-store' }),
+          fetch(`${API_BASE_URL}/api/files/`, { cache: 'no-store' })
         ])
         
         const statsData = await statsRes.json()
@@ -52,9 +52,8 @@ export default function DashboardPage() {
             id: f.id,
             title: f.filename,
             type: f.filename.endsWith('.evtx') ? 'file' : 'image',
-            status: f.status === 'completed' || f.status === 'indexed' ? 'confirmed' : 'analyzing',
-            confidence: f.status === 'completed' || f.status === 'indexed' ? 94 : undefined,
-            uploadDate: new Date(f.upload_date || f.upload_time).toLocaleDateString()
+            status: f.status === 'completed' || f.status === 'indexed' || f.status === 'ready' ? 'confirmed' : 'analyzing',
+            uploadDate: f.upload_date ? new Date(f.upload_date).toLocaleDateString() : '—'
           }))
           setEvidence(mappedFiles)
         }
@@ -67,10 +66,17 @@ export default function DashboardPage() {
     fetchData()
   }, [])
 
+  const formatCategoryLabel = (name: string) =>
+    name.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
+
   const chartData = stats ? Object.entries(stats.events_by_category).map(([name, value]) => ({
-    date: name.split('_').pop() || name,
+    date: formatCategoryLabel(name),
     cases: value
   })) : []
+
+  const highRiskEvents = stats
+    ? (stats.severity_distribution.critical || 0) + (stats.severity_distribution.high || 0)
+    : 0
 
   return (
     <AppLayout>
@@ -86,29 +92,25 @@ export default function DashboardPage() {
           <StatCard
             title="Total Events"
             value={stats?.total_events.toString() || "0"}
-            icon={<ShieldAlert className="w-5 h-5 text-muted-foreground" />}
-            change={{ value: 12, label: 'vs last week', trend: 'up' }}
+            icon={<ShieldAlert className="w-4 h-4 text-muted-foreground" />}
             className="card-professional"
           />
           <StatCard
             title="Evidence Files"
             value={stats?.total_files.toString() || "0"}
-            icon={<CheckCircle2 className="w-5 h-5 text-muted-foreground" />}
-            change={{ value: stats?.total_files || 0, label: 'total files', trend: 'up' }}
+            icon={<CheckCircle2 className="w-4 h-4 text-muted-foreground" />}
             className="card-professional"
           />
           <StatCard
             title="Techniques Identified"
             value={stats?.total_techniques.toString() || "0"}
-            icon={<Clock className="w-5 h-5 text-muted-foreground" />}
-            change={{ value: 2, label: 'new patterns', trend: 'up' }}
+            icon={<Clock className="w-4 h-4 text-muted-foreground" />}
             className="card-professional"
           />
           <StatCard
-            title="System Confidence"
-            value="94.2%"
-            icon={<TrendingUp className="w-5 h-5 text-muted-foreground" />}
-            change={{ value: 2.3, label: 'sync accuracy', trend: 'up' }}
+            title="High-Risk Events"
+            value={highRiskEvents.toString()}
+            icon={<TrendingUp className="w-4 h-4 text-muted-foreground" />}
             className="card-professional"
           />
         </div>

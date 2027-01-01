@@ -64,7 +64,7 @@ export function Sidebar() {
             <span className="text-[9px] font-semibold text-muted-foreground uppercase tracking-wider">System Status</span>
             <span className="flex h-1.5 w-1.5 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]"></span>
           </div>
-          <p className="text-[11px] font-bold text-sidebar-foreground">v2.4.0 Stable</p>
+          <p className="text-[11px] font-bold text-sidebar-foreground">v1.0.0</p>
           <p className="text-[9px] text-muted-foreground mt-0.5">Verified Deployment</p>
         </div>
       </div>

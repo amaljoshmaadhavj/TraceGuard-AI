@@ -37,7 +37,7 @@ export default function StatisticsPage() {
   useEffect(() => {
     async function fetchStats() {
       try {
-        const response = await fetch(`${API_BASE_URL}/api/stats/`)
+        const response = await fetch(`${API_BASE_URL}/api/stats/`, { cache: 'no-store' })
         const data = await response.json()
         setStats(data)
       } catch (error) {
@@ -49,10 +49,21 @@ export default function StatisticsPage() {
     fetchStats()
   }, [])
 
+  const categoryLabels: Record<string, string> = {
+    credential_access: 'Cred Access',
+    defense_evasion: 'Defense Evasion',
+    execution: 'Execution',
+    lateral_movement: 'Lateral Move',
+    persistence: 'Persistence',
+    network_logs: 'Network Logs',
+  }
+
   const categoryData = stats ? Object.entries(stats.events_by_category).map(([name, value]) => ({
-    name: name.replace(/_/g, ' ').toUpperCase(),
+    name: categoryLabels[name] || name.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
     value: value
   })) : []
+
+  const categoryCount = stats ? Object.keys(stats.events_by_category).length : 0
 
   const severityData = stats ? Object.entries(stats.severity_distribution).map(([name, value]) => ({
     name: name.charAt(0).toUpperCase() + name.slice(1),
@@ -86,29 +97,25 @@ export default function StatisticsPage() {
           <StatCard
             title="Total Events"
             value={stats?.total_events.toString() || "0"}
-            icon={<Zap className="w-5 h-5 text-muted-foreground" />}
-            change={{ value: 23, label: 'vs baseline', trend: 'up' }}
+            icon={<Zap className="w-4 h-4 text-muted-foreground" />}
             className="card-professional"
           />
           <StatCard
             title="Evidence Files"
             value={stats?.total_files.toString() || "0"}
-            icon={<TrendingUp className="w-5 h-5 text-muted-foreground" />}
-            change={{ value: 8, label: 'new artifacts', trend: 'up' }}
+            icon={<TrendingUp className="w-4 h-4 text-muted-foreground" />}
             className="card-professional"
           />
           <StatCard
             title="Attack Vectors"
             value={stats?.total_techniques.toString() || "0"}
-            icon={<Users className="w-5 h-5 text-muted-foreground" />}
-            change={{ value: 2.3, label: 'pattern matches', trend: 'up' }}
+            icon={<Users className="w-4 h-4 text-muted-foreground" />}
             className="card-professional"
           />
           <StatCard
-            title="System Stability"
-            value="99.9%"
-            icon={<Shield className="w-5 h-5 text-muted-foreground" />}
-            change={{ value: 0.1, label: 'uptime', trend: 'up' }}
+            title="Event Categories"
+            value={categoryCount.toString()}
+            icon={<Shield className="w-4 h-4 text-muted-foreground" />}
             className="card-professional"
           />
         </div>
@@ -131,8 +138,7 @@ export default function StatisticsPage() {
                     tickLine={false}
                     axisLine={false}
                     interval={0}
-                    tick={{ dy: 10 }}
-                    hide={typeof window !== 'undefined' && window.innerWidth < 640}
+                    tick={{ dy: 6 }}
                   />
                   <YAxis 
                     stroke="var(--muted-foreground)" 

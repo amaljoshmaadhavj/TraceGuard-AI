@@ -222,7 +222,7 @@ export default function SettingsPage() {
                       <Lock className="w-4 h-4 text-primary" />
                       <h3 className="text-xs font-bold uppercase tracking-widest">Passcode Protocol</h3>
                     </div>
-                    <p className="text-xs text-muted-foreground font-medium">Last updated: 45 days ago. Recommended update in 15 days.</p>
+                    <p className="text-xs text-muted-foreground font-medium">Rotate your investigator passcode regularly to keep access secure.</p>
                     <Button variant="outline" className="w-full font-bold h-10 border-border/50 text-xs uppercase tracking-widest">Reset Passcode</Button>
                   </div>
                   <div className="p-6 rounded-2xl bg-secondary/20 border border-border/50 space-y-4">

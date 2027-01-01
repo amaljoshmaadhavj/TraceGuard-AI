@@ -3,19 +3,19 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { ShieldAlert, BarChart3, Upload, Microscope, Clock, Settings, Home, Menu, Activity } from 'lucide-react'
+import { ShieldAlert, BarChart3, Upload, Microscope, Clock, Settings, Home, Menu } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 
 const navigationItems = [
-  { href: '/', label: 'Home', icon: Home },
-  { href: '/dashboard', label: 'Dashboard', icon: ShieldAlert },
-  { href: '/upload', label: 'Upload Evidence', icon: Upload },
-  { href: '/investigation', label: 'Investigation', icon: Microscope },
-  { href: '/timeline', label: 'Timeline', icon: Clock },
-  { href: '/statistics', label: 'Statistics', icon: BarChart3 },
-  { href: '/settings', label: 'Settings', icon: Settings },
+  { href: '/', label: 'Overview', icon: Home },
+  { href: '/dashboard', label: 'Monitor', icon: ShieldAlert },
+  { href: '/upload', label: 'Evidence Ingestion', icon: Upload },
+  { href: '/investigation', label: 'Analysis Lab', icon: Microscope },
+  { href: '/timeline', label: 'Evidence Timeline', icon: Clock },
+  { href: '/statistics', label: 'Forensic Metrics', icon: BarChart3 },
+  { href: '/settings', label: 'System Settings', icon: Settings },
 ]
 
 export function MobileNav() {
@@ -78,7 +78,7 @@ export function MobileNav() {
                   <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">System Status</span>
                   <span className="flex h-1.5 w-1.5 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]"></span>
                 </div>
-                <p className="text-xs font-bold text-sidebar-foreground">v2.4.0 Stable</p>
+                <p className="text-xs font-bold text-sidebar-foreground">v1.0.0</p>
               </div>
             </div>
           </SheetContent>

@@ -59,7 +59,7 @@ export default function InvestigationPage() {
 
   const loadUploadedFiles = async () => {
     try {
-      const response = await fetch(`${API_BASE_URL}/api/files/`)
+      const response = await fetch(`${API_BASE_URL}/api/files/`, { cache: 'no-store' })
       if (!response.ok) throw new Error('Failed to load files')
       const data = await response.json()
       setUploadedFiles(data.files || [])
