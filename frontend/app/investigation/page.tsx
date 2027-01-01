@@ -2,11 +2,9 @@
 
 import { useState, useRef, useEffect } from 'react'
 import { AppLayout } from '@/components/layout/app-layout'
-import { PageHeader } from '@/components/common/page-header'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { Microscope, Send, Loader, AlertCircle, CheckCircle2, FileText, Activity, MessageSquare, Database } from 'lucide-react'
+import { Microscope, Send, Loader, AlertCircle, FileText, Activity, MessageSquare, Database, Upload } from 'lucide-react'
 import { TimelineView } from '@/components/timeline-view'
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import Link from 'next/link'
@@ -39,6 +37,72 @@ interface UploadedFile {
   notes?: string
 }
 
+const QUICK_PROMPTS = [
+  'Summarize the attack timeline',
+  'Suspicious patterns',
+  'Credential access',
+  'MITRE ATT&CK',
+]
+
+function ArtifactsList({
+  files,
+  loading,
+}: {
+  files: UploadedFile[]
+  loading: boolean
+}) {
+  if (loading) {
+    return (
+      <div className="flex flex-col items-center justify-center py-10 gap-2">
+        <Activity className="w-4 h-4 animate-spin text-muted-foreground/40" />
+        <span className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/50">
+          Syncing...
+        </span>
+      </div>
+    )
+  }
+
+  if (files.length === 0) {
+    return (
+      <div className="text-center py-8 px-3 m-2 border border-dashed border-border rounded-lg bg-secondary/20">
+        <FileText className="w-5 h-5 text-muted-foreground/40 mx-auto mb-2" />
+        <p className="text-[10px] font-semibold text-muted-foreground/70 uppercase tracking-wider mb-2.5">
+          No artifacts found
+        </p>
+        <Link href="/upload">
+          <Button size="sm" variant="outline" className="h-7 px-3 text-[10px] font-semibold uppercase tracking-wider">
+            Ingest Data
+          </Button>
+        </Link>
+      </div>
+    )
+  }
+
+  return (
+    <div className="divide-y divide-border/50">
+      {files.map((file) => (
+        <div
+          key={file.id}
+          title={file.filename}
+          className="flex items-center gap-2.5 px-3 py-2.5 hover:bg-secondary/40 transition-colors group"
+        >
+          <div className="w-7 h-7 rounded-md bg-secondary flex items-center justify-center text-muted-foreground group-hover:bg-primary group-hover:text-primary-foreground transition-colors shrink-0">
+            <FileText className="w-3.5 h-3.5" />
+          </div>
+          <div className="flex-1 min-w-0">
+            <p className="text-[11px] font-semibold truncate leading-tight text-foreground">
+              {file.filename}
+            </p>
+            <p className="text-[9px] font-medium text-muted-foreground uppercase tracking-wider mt-0.5 truncate">
+              {file.category.replace(/_/g, ' ')}
+            </p>
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 export default function InvestigationPage() {
   const [messages, setMessages] = useState<Message[]>([])
   const [query, setQuery] = useState('')
@@ -55,7 +119,7 @@ export default function InvestigationPage() {
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [messages])
+  }, [messages, loading])
 
   const loadUploadedFiles = async () => {
     try {
@@ -75,12 +139,13 @@ export default function InvestigationPage() {
 
   const handleSubmitQuery = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!query.trim() || loading) return
+    const trimmed = query.trim()
+    if (!trimmed || loading) return
 
     const userMessage: Message = {
       id: `msg-${Date.now()}`,
       type: 'user',
-      content: query,
+      content: trimmed,
       timestamp: new Date(),
     }
     setMessages((prev) => [...prev, userMessage])
@@ -94,10 +159,13 @@ export default function InvestigationPage() {
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ query: query, top_k: 5 }),
+        body: JSON.stringify({ query: trimmed, top_k: 5 }),
       })
 
-      if (!response.ok) throw new Error(`Server error: ${response.statusText}`)
+      if (!response.ok) {
+        const errBody = await response.json().catch(() => ({}))
+        throw new Error(errBody.detail || `Server error: ${response.statusText}`)
+      }
 
       const data = await response.json()
 
@@ -113,8 +181,8 @@ export default function InvestigationPage() {
             summary: data.summary || '',
             dateRange: data.date_range || { start: '', end: '' },
             confidence: data.confidence || 0,
-            query: data.query
-          }
+            query: data.query,
+          },
         }
         setMessages((prev) => [...prev, timelineMessage])
       } else {
@@ -142,216 +210,196 @@ export default function InvestigationPage() {
 
   return (
     <AppLayout>
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-4 h-[calc(100vh-4rem)] lg:h-screen flex flex-col space-y-3">
-        <PageHeader
-          title="Analysis Lab"
-          description="Interactive investigation of forensic artifacts using AI-powered pattern recognition"
-          icon={<Microscope className="w-5 h-5 text-primary" />}
-          className="mb-1"
-          action={
-            <div className="flex items-center gap-2 w-full sm:w-auto">
-              <Sheet>
-                <SheetTrigger asChild>
-                  <Button variant="outline" size="icon" className="lg:hidden h-9 w-9 shrink-0 bg-background/50 border-border">
-                    <Database className="w-4 h-4 text-primary" />
-                  </Button>
-                </SheetTrigger>
-                <SheetContent side="right" className="w-[260px] bg-background border-l border-sidebar-border p-0 flex flex-col">
-                  <SheetHeader className="p-4 border-b border-sidebar-border bg-secondary/20">
-                    <SheetTitle className="text-xs font-bold uppercase tracking-widest flex items-center gap-2">
-                      <Database className="w-3.5 h-3.5 text-primary" />
-                      Ingested Artifacts
-                    </SheetTitle>
-                  </SheetHeader>
-                  <div className="flex-1 overflow-y-auto p-3">
-                    <div className="space-y-2">
-                      {filesLoading ? (
-                        <div className="flex flex-col items-center justify-center py-8 gap-2">
-                          <Activity className="w-5 h-5 animate-spin text-muted-foreground/30" />
-                          <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground/40">Syncing...</span>
-                        </div>
-                      ) : uploadedFiles.length === 0 ? (
-                        <div className="text-center py-8 border border-dashed border-border rounded-lg bg-secondary/10 px-3">
-                          <FileText className="w-6 h-6 text-muted-foreground/30 mx-auto mb-2" />
-                          <p className="text-[10px] font-bold text-muted-foreground/60 uppercase tracking-wider mb-3">No new uploads</p>
-                          <Link href="/upload">
-                            <Button size="sm" variant="outline" className="h-7 px-3 text-[10px] font-bold uppercase tracking-widest">
-                              Ingest Data
-                            </Button>
-                          </Link>
-                        </div>
-                      ) : (
-                        uploadedFiles.map((file) => (
-                          <div key={file.id} className="p-2.5 rounded-lg bg-card border border-border group hover:border-primary/50 transition-colors">
-                            <div className="flex items-start gap-2.5">
-                              <div className="w-7 h-7 rounded-md bg-secondary flex items-center justify-center text-muted-foreground group-hover:bg-primary group-hover:text-primary-foreground transition-colors shrink-0">
-                                <FileText className="w-3.5 h-3.5" />
-                              </div>
-                              <div className="flex-1 min-w-0">
-                                <p className="text-xs font-bold truncate leading-tight">{file.filename}</p>
-                                <p className="text-[9px] font-medium text-muted-foreground uppercase tracking-widest mt-0.5">{file.category}</p>
-                              </div>
-                            </div>
-                          </div>
-                        ))
-                      )}
-                    </div>
-                  </div>
-                </SheetContent>
-              </Sheet>
-              <Link href="/upload" className="flex-1 sm:flex-none">
-                <Button size="sm" className="font-semibold h-9 px-4 text-xs shadow-sm shadow-primary/10 w-full">Upload New Evidence</Button>
-              </Link>
+      <div className="w-full h-[calc(100dvh-4rem)] lg:h-dvh flex flex-col overflow-hidden bg-background">
+        {/* Top Bar */}
+        <header className="shrink-0 flex items-center justify-between gap-3 px-4 sm:px-5 py-3 border-b border-border bg-card/60 backdrop-blur-sm">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
+              <Microscope className="w-4 h-4" />
             </div>
-          }
-        />
+            <div className="min-w-0">
+              <h1 className="text-base sm:text-lg font-bold tracking-tight leading-tight truncate">
+                Analysis Lab
+              </h1>
+              <p className="text-[11px] text-muted-foreground truncate">
+                Interactive investigation of forensic artifacts using AI-powered pattern recognition
+              </p>
+            </div>
+          </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-4 gap-4 flex-1 min-h-0">
-          {/* Artifacts Panel - Desktop Only */}
-          <Card className="hidden lg:flex lg:col-span-1 flex-col card-professional overflow-hidden py-0 gap-0">
-            <CardHeader className="bg-secondary/30 border-b border-border/50 py-2.5 px-3.5">
-              <CardTitle className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Ingested Artifacts</CardTitle>
-            </CardHeader>
-            <CardContent className="flex-1 overflow-y-auto p-3 space-y-2">
-              {filesLoading ? (
-                <div className="flex flex-col items-center justify-center py-8 gap-2">
-                  <Activity className="w-5 h-5 animate-spin text-muted-foreground/30" />
-                  <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground/40">Syncing...</span>
+          <div className="flex items-center gap-2 shrink-0">
+            <Sheet>
+              <SheetTrigger asChild>
+                <Button variant="outline" size="icon" className="lg:hidden h-8 w-8">
+                  <Database className="w-4 h-4 text-primary" />
+                </Button>
+              </SheetTrigger>
+              <SheetContent side="right" className="w-[260px] bg-background border-l border-sidebar-border p-0 flex flex-col">
+                <SheetHeader className="px-4 py-3 border-b border-sidebar-border bg-secondary/20">
+                  <SheetTitle className="text-[11px] font-bold uppercase tracking-wider flex items-center gap-2">
+                    <Database className="w-3.5 h-3.5 text-primary" />
+                    Ingested Artifacts ({uploadedFiles.length})
+                  </SheetTitle>
+                </SheetHeader>
+                <div className="flex-1 overflow-y-auto scrollbar-thin">
+                  <ArtifactsList files={uploadedFiles} loading={filesLoading} />
                 </div>
-              ) : uploadedFiles.length === 0 ? (
-                <div className="text-center py-8 border border-dashed border-border rounded-lg bg-secondary/10 px-3">
-                  <FileText className="w-6 h-6 text-muted-foreground/30 mx-auto mb-2" />
-                  <p className="text-[10px] font-bold text-muted-foreground/60 uppercase tracking-wider mb-3">No new uploads</p>
-                  <Link href="/upload">
-                    <Button size="sm" variant="outline" className="h-7 px-3 text-[10px] font-bold uppercase tracking-widest">
-                      Ingest Data
-                    </Button>
-                  </Link>
-                </div>
-              ) : (
-                uploadedFiles.map((file) => (
-                  <div key={file.id} className="p-2.5 rounded-lg bg-card border border-border group hover:border-primary/50 transition-colors">
-                    <div className="flex items-start gap-2.5">
-                      <div className="w-7 h-7 rounded-md bg-secondary flex items-center justify-center text-muted-foreground group-hover:bg-primary group-hover:text-primary-foreground transition-colors shrink-0">
-                        <FileText className="w-3.5 h-3.5" />
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-xs font-bold truncate leading-tight">{file.filename}</p>
-                        <p className="text-[9px] font-medium text-muted-foreground uppercase tracking-widest mt-0.5">{file.category}</p>
-                      </div>
+              </SheetContent>
+            </Sheet>
+
+            <Link href="/upload">
+              <Button size="sm" className="h-8 px-3 text-xs font-semibold gap-1.5 shadow-sm">
+                <Upload className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Upload New Evidence</span>
+                <span className="sm:hidden">Upload</span>
+              </Button>
+            </Link>
+          </div>
+        </header>
+
+        {/* Full-Width Split Workspace */}
+        <div className="flex-1 min-h-0 flex overflow-hidden">
+          {/* Left Artifacts Sidebar (Desktop) */}
+          <aside className="hidden lg:flex flex-col w-60 xl:w-64 shrink-0 border-r border-border bg-card/30 min-h-0">
+            <div className="shrink-0 flex items-center justify-between px-3.5 py-2.5 border-b border-border/70 bg-secondary/20">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                Ingested Artifacts
+              </span>
+              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-secondary text-foreground">
+                {uploadedFiles.length}
+              </span>
+            </div>
+            <div className="flex-1 min-h-0 overflow-y-auto scrollbar-thin">
+              <ArtifactsList files={uploadedFiles} loading={filesLoading} />
+            </div>
+          </aside>
+
+          {/* Right Chat Workspace */}
+          <section className="flex-1 min-w-0 flex flex-col min-h-0 bg-background">
+            <div className="shrink-0 flex items-center gap-2 px-4 sm:px-5 py-2.5 border-b border-border/70 bg-secondary/20">
+              <MessageSquare className="w-3.5 h-3.5 text-primary" />
+              <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                Interactive Investigation Hub
+              </span>
+            </div>
+
+            {/* Scrollable Messages */}
+            <div className="flex-1 min-h-0 overflow-y-auto scrollbar-thin px-4 sm:px-6 py-4">
+              <div className="max-w-4xl mx-auto h-full flex flex-col">
+                {messages.length === 0 ? (
+                  <div className="flex-1 flex flex-col items-center justify-center text-center max-w-xs mx-auto space-y-3 opacity-60">
+                    <div className="w-12 h-12 rounded-full bg-secondary flex items-center justify-center">
+                      <Microscope className="w-6 h-6 text-muted-foreground" />
+                    </div>
+                    <div>
+                      <h3 className="text-xs font-bold uppercase tracking-widest mb-1">
+                        Awaiting Inquiry
+                      </h3>
+                      <p className="text-[11px] font-medium leading-relaxed text-muted-foreground">
+                        Pose a question about your forensic dataset to initialize analysis.
+                      </p>
                     </div>
                   </div>
-                ))
-              )}
-            </CardContent>
-          </Card>
-
-          {/* Analysis Hub */}
-          <Card className="lg:col-span-3 flex flex-col card-professional overflow-hidden py-0 gap-0">
-            <CardHeader className="bg-secondary/30 border-b border-border/50 py-2.5 px-4">
-              <div className="flex items-center gap-2">
-                <MessageSquare className="w-3.5 h-3.5 text-primary" />
-                <CardTitle className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Interactive Investigation Hub</CardTitle>
-              </div>
-            </CardHeader>
-
-            <CardContent className="flex-1 overflow-y-auto p-4 space-y-4">
-              {messages.length === 0 ? (
-                <div className="flex flex-col items-center justify-center h-full text-center max-w-xs mx-auto space-y-3 opacity-50">
-                  <div className="w-14 h-14 rounded-full bg-secondary flex items-center justify-center">
-                    <Microscope className="w-7 h-7 text-muted-foreground" />
-                  </div>
-                  <div>
-                    <h3 className="text-xs font-bold uppercase tracking-widest mb-1">Awaiting Inquiry</h3>
-                    <p className="text-[11px] font-medium leading-relaxed">
-                      Pose a question about your forensic dataset to initialize analysis.
-                    </p>
-                  </div>
-                </div>
-              ) : (
-                messages.map((msg) => (
-                  <div key={msg.id} className={`flex gap-3 ${msg.type === 'user' ? 'justify-end' : 'justify-start'}`}>
-                    {msg.type === 'user' ? (
-                      <div className="max-w-[80%] px-4 py-2.5 rounded-xl bg-primary text-primary-foreground shadow-sm">
-                        <p className="text-xs sm:text-sm font-medium leading-relaxed">{msg.content}</p>
-                        <p className="text-[9px] mt-1 font-bold uppercase tracking-widest opacity-60">{msg.timestamp.toLocaleTimeString()}</p>
+                ) : (
+                  <div className="space-y-4 pb-2">
+                    {messages.map((msg) => (
+                      <div key={msg.id} className={`flex gap-3 ${msg.type === 'user' ? 'justify-end' : 'justify-start'}`}>
+                        {msg.type === 'user' ? (
+                          <div className="max-w-[80%] px-4 py-2.5 rounded-xl bg-primary text-primary-foreground shadow-sm">
+                            <p className="text-xs sm:text-sm font-medium leading-relaxed">{msg.content}</p>
+                            <p className="text-[9px] mt-1 font-bold uppercase tracking-widest opacity-60">
+                              {msg.timestamp.toLocaleTimeString()}
+                            </p>
+                          </div>
+                        ) : msg.isTimeline && msg.timelineData ? (
+                          <div className="w-full">
+                            <TimelineView
+                              events={msg.timelineData.events}
+                              summary={msg.timelineData.summary}
+                              dateRange={msg.timelineData.dateRange}
+                              confidence={msg.timelineData.confidence}
+                              query={msg.timelineData.query}
+                            />
+                          </div>
+                        ) : (
+                          <div className="max-w-[88%] px-4 py-3 rounded-xl bg-secondary/50 border border-border shadow-sm">
+                            <p className="text-xs sm:text-sm font-medium leading-relaxed text-foreground/90 whitespace-pre-wrap">
+                              {msg.content}
+                            </p>
+                            <p className="text-[9px] mt-2 font-bold uppercase tracking-widest text-muted-foreground">
+                              {msg.timestamp.toLocaleTimeString()}
+                            </p>
+                          </div>
+                        )}
                       </div>
-                    ) : msg.isTimeline && msg.timelineData ? (
-                      <div className="w-full">
-                        <TimelineView
-                          events={msg.timelineData.events}
-                          summary={msg.timelineData.summary}
-                          dateRange={msg.timelineData.dateRange}
-                          confidence={msg.timelineData.confidence}
-                          query={msg.timelineData.query}
-                        />
-                      </div>
-                    ) : (
-                      <div className="max-w-[85%] px-4 py-3 rounded-xl bg-secondary/50 border border-border shadow-sm">
-                        <p className="text-xs sm:text-sm font-medium leading-relaxed text-foreground/90 whitespace-pre-wrap">{msg.content}</p>
-                        <p className="text-[9px] mt-2 font-bold uppercase tracking-widest text-muted-foreground">{msg.timestamp.toLocaleTimeString()}</p>
+                    ))}
+
+                    {loading && (
+                      <div className="flex justify-start">
+                        <div className="bg-secondary/50 border border-border px-4 py-2.5 rounded-xl flex items-center gap-2.5">
+                          <Loader className="w-3.5 h-3.5 animate-spin text-primary" />
+                          <span className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground">
+                            Analyzing Pattern...
+                          </span>
+                        </div>
                       </div>
                     )}
+
+                    {error && (
+                      <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 dark:bg-rose-950/20 dark:border-rose-900/30 flex gap-2.5 max-w-md">
+                        <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                        <p className="text-[11px] font-bold text-rose-700 dark:text-rose-400 uppercase tracking-wider">
+                          {error}
+                        </p>
+                      </div>
+                    )}
+
+                    <div ref={messagesEndRef} />
                   </div>
-                ))
-              )}
-
-              {loading && (
-                <div className="flex justify-start">
-                  <div className="bg-secondary/50 border border-border px-4 py-2.5 rounded-xl flex items-center gap-2.5">
-                    <Loader className="w-3.5 h-3.5 animate-spin text-primary" />
-                    <span className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground">Analyzing Pattern...</span>
-                  </div>
-                </div>
-              )}
-
-              {error && (
-                <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 dark:bg-rose-950/20 dark:border-rose-900/30 flex gap-2.5 mx-auto max-w-md">
-                  <AlertCircle className="w-4 h-4 text-rose-600 flex-shrink-0" />
-                  <p className="text-[11px] font-bold text-rose-700 dark:text-rose-400 uppercase tracking-wider">{error}</p>
-                </div>
-              )}
-
-              <div ref={messagesEndRef} />
-            </CardContent>
-
-            <div className="p-3.5 bg-secondary/10 border-t border-border/50">
-              <form onSubmit={handleSubmitQuery} className="flex gap-2 relative">
-                <Input
-                  ref={queryInputRef}
-                  placeholder="Pose a forensic inquiry..."
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  disabled={loading}
-                  className="flex-1 h-10 px-4 text-xs sm:text-sm bg-card border-border shadow-sm focus-visible:ring-primary/20 rounded-lg font-medium"
-                />
-                <Button
-                  type="submit"
-                  disabled={loading || !query.trim()}
-                  className="h-10 w-10 rounded-lg p-0 flex items-center justify-center transition-all active:scale-95"
-                >
-                  {loading ? (
-                    <Loader className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <Send className="w-4 h-4" />
-                  )}
-                </Button>
-              </form>
-              <div className="flex items-center gap-3 mt-2 px-1 overflow-x-auto no-scrollbar">
-                {['Suspicious patterns', 'Credential access', 'MITRE ATT&CK'].map((tip) => (
-                  <button
-                    key={tip}
-                    type="button"
-                    onClick={() => setQuery(tip)}
-                    disabled={loading}
-                    className="whitespace-nowrap text-[9px] font-bold uppercase tracking-widest text-muted-foreground/60 hover:text-primary transition-colors"
-                  >
-                    {tip}
-                  </button>
-                ))}
+                )}
               </div>
             </div>
-          </Card>
+
+            {/* Pinned Bottom Composer */}
+            <div className="shrink-0 border-t border-border bg-card/50 backdrop-blur-sm px-4 sm:px-6 py-3">
+              <div className="max-w-4xl mx-auto">
+                <form onSubmit={handleSubmitQuery} className="flex gap-2">
+                  <Input
+                    ref={queryInputRef}
+                    placeholder="Pose a forensic inquiry..."
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    disabled={loading}
+                    className="flex-1 h-9 px-3.5 text-xs sm:text-sm bg-background border-border focus-visible:ring-primary/20 rounded-lg font-medium"
+                  />
+                  <Button
+                    type="submit"
+                    disabled={loading || !query.trim()}
+                    className="h-9 w-9 rounded-lg p-0 flex items-center justify-center shrink-0 transition-all active:scale-95"
+                  >
+                    {loading ? (
+                      <Loader className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Send className="w-4 h-4" />
+                    )}
+                  </Button>
+                </form>
+                <div className="flex items-center gap-2 mt-2 overflow-x-auto no-scrollbar">
+                  {QUICK_PROMPTS.map((tip) => (
+                    <button
+                      key={tip}
+                      type="button"
+                      onClick={() => setQuery(tip)}
+                      disabled={loading}
+                      className="whitespace-nowrap text-[10px] font-semibold px-2 py-0.5 rounded-md border border-border/70 bg-background text-muted-foreground hover:text-primary hover:border-primary/40 transition-colors"
+                    >
+                      {tip}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </section>
         </div>
       </div>
     </AppLayout>
