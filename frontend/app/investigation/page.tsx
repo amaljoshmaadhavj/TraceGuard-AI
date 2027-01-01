@@ -80,9 +80,9 @@ function ArtifactsList({
 
   return (
     <div className="divide-y divide-border/50">
-      {files.map((file) => (
+      {files.map((file, idx) => (
         <div
-          key={file.id}
+          key={`${file.category}/${file.id}-${idx}`}
           title={file.filename}
           className="flex items-center gap-2.5 px-3 py-2.5 hover:bg-secondary/40 transition-colors group"
         >

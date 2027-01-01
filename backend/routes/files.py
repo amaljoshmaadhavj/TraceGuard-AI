@@ -140,17 +140,19 @@ async def list_files(include_existing: bool = False):
         if include_existing:
             backend_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
             base_data_dir = os.path.join(os.path.dirname(backend_dir), "data")
-            seen_names = {item['filename'] for item in files_list}
+            seen_keys = {(item['category'], item['filename']) for item in files_list}
 
             if os.path.exists(base_data_dir):
-                for category in os.listdir(base_data_dir):
+                for category in sorted(os.listdir(base_data_dir)):
                     category_path = os.path.join(base_data_dir, category)
                     if os.path.isdir(category_path):
-                        for filename in os.listdir(category_path):
+                        for filename in sorted(os.listdir(category_path)):
                             filepath = os.path.join(category_path, filename)
-                            if os.path.isfile(filepath) and filename not in seen_names:
+                            key = (category, filename)
+                            if os.path.isfile(filepath) and key not in seen_keys:
+                                seen_keys.add(key)
                                 files_list.append({
-                                    'id': filename,
+                                    'id': f"{category}/{filename}",
                                     'filename': filename,
                                     'category': category,
                                     'type': os.path.splitext(filename)[1].lower(),
