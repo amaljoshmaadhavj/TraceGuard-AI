@@ -4,7 +4,7 @@ import { useState, useRef, useEffect } from 'react'
 import { AppLayout } from '@/components/layout/app-layout'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Microscope, Send, Loader, AlertCircle, FileText, Activity, MessageSquare, Database, Upload } from 'lucide-react'
+import { Microscope, Send, Loader, AlertCircle, FileText, Activity, MessageSquare, Database, Upload, ShieldCheck, ShieldAlert } from 'lucide-react'
 import { TimelineView } from '@/components/timeline-view'
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import Link from 'next/link'
@@ -16,6 +16,11 @@ interface Message {
   content: string
   timestamp: Date
   isTimeline?: boolean
+  abstained?: boolean
+  abstentionReason?: string | null
+  grounded?: boolean
+  groundingScore?: number
+  verificationWarnings?: string[]
   timelineData?: {
     events: any[]
     summary: string
@@ -267,6 +272,11 @@ export default function InvestigationPage() {
           content: 'Timeline Analysis',
           timestamp: new Date(),
           isTimeline: true,
+          abstained: Boolean(data.abstained),
+          abstentionReason: data.abstention_reason || null,
+          grounded: data.grounded,
+          groundingScore: data.grounding_score,
+          verificationWarnings: data.verification_warnings || [],
           timelineData: {
             events: data.events,
             summary: data.summary || '',
@@ -282,6 +292,11 @@ export default function InvestigationPage() {
           type: 'ai',
           content: data.response || 'Analysis complete. No specific patterns identified in current slice.',
           timestamp: new Date(),
+          abstained: Boolean(data.abstained),
+          abstentionReason: data.abstention_reason || null,
+          grounded: data.grounded,
+          groundingScore: data.grounding_score,
+          verificationWarnings: data.verification_warnings || [],
         }
         setMessages((prev) => [...prev, aiMessage])
       }
@@ -403,7 +418,20 @@ export default function InvestigationPage() {
                             </p>
                           </div>
                         ) : msg.isTimeline && msg.timelineData ? (
-                          <div className="w-full">
+                          <div className="w-full space-y-2">
+                            {msg.verificationWarnings && msg.verificationWarnings.length > 0 && (
+                              <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 dark:bg-amber-950/20 dark:border-amber-900/30 space-y-1">
+                                <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">
+                                  <ShieldAlert className="w-3.5 h-3.5" />
+                                  Verification Warning
+                                </div>
+                                <ul className="list-disc pl-4 space-y-0.5 text-[11px] text-amber-800 dark:text-amber-300">
+                                  {msg.verificationWarnings.map((w, i) => (
+                                    <li key={i}>{w}</li>
+                                  ))}
+                                </ul>
+                              </div>
+                            )}
                             <TimelineView
                               events={msg.timelineData.events}
                               summary={msg.timelineData.summary}
@@ -413,9 +441,40 @@ export default function InvestigationPage() {
                             />
                           </div>
                         ) : (
-                          <div className="max-w-[88%] px-4 py-3 rounded-xl bg-secondary/50 border border-border shadow-sm">
+                          <div className="max-w-[88%] px-4 py-3 rounded-xl bg-secondary/50 border border-border shadow-sm space-y-2">
+                            {msg.abstained ? (
+                              <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-700 dark:bg-amber-950/30 dark:border-amber-900/40 dark:text-amber-400 text-[9px] font-bold uppercase tracking-wider">
+                                <ShieldAlert className="w-3 h-3" />
+                                Abstained{(msg.abstentionReason ? ` · ${msg.abstentionReason.replace(/_/g, ' ')}` : '')}
+                              </div>
+                            ) : msg.grounded === true ? (
+                              <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 dark:bg-emerald-950/30 dark:border-emerald-900/40 dark:text-emerald-400 text-[9px] font-bold uppercase tracking-wider">
+                                <ShieldCheck className="w-3 h-3" />
+                                Grounded in Evidence
+                              </div>
+                            ) : msg.grounded === false ? (
+                              <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-700 dark:bg-amber-950/30 dark:border-amber-900/40 dark:text-amber-400 text-[9px] font-bold uppercase tracking-wider">
+                                <ShieldAlert className="w-3 h-3" />
+                                Needs Verification
+                              </div>
+                            ) : null}
+
                             <FormattedMessage content={msg.content} />
-                            <p className="text-[9px] mt-2 font-bold uppercase tracking-widest text-muted-foreground">
+
+                            {msg.verificationWarnings && msg.verificationWarnings.length > 0 && (
+                              <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 dark:bg-amber-950/20 dark:border-amber-900/30 space-y-1">
+                                <p className="text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">
+                                  Verification Warnings
+                                </p>
+                                <ul className="list-disc pl-4 space-y-0.5 text-[11px] text-amber-800 dark:text-amber-300">
+                                  {msg.verificationWarnings.map((w, i) => (
+                                    <li key={i}>{w}</li>
+                                  ))}
+                                </ul>
+                              </div>
+                            )}
+
+                            <p className="text-[9px] font-bold uppercase tracking-widest text-muted-foreground">
                               {msg.timestamp.toLocaleTimeString()}
                             </p>
                           </div>

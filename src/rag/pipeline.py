@@ -5,11 +5,17 @@ Combines evidence retrieval with LLM generation to answer
 investigative queries with relevant forensic context.
 """
 
-from typing import List, Dict, Optional
+from typing import List, Dict, Optional, Tuple
 import logging
 
 from .retriever import Retriever
 from .llm_client import OllamaClient
+from .guardrails import (
+    ABSTENTION_MESSAGES,
+    check_query_domain,
+    filter_context_relevance,
+    is_llm_abstention,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -75,35 +81,74 @@ class RAGPipeline:
         
         return retriever_ok and llm_ok
     
-    def answer_query(self, query: str, evidence: Optional[List[Dict]] = None) -> str:
+    def retrieve_with_guardrails(
+        self,
+        query: str,
+        top_k: Optional[int] = None,
+    ) -> Tuple[List[Dict], Optional[str], Optional[str]]:
         """
-        Answer an investigator query using RAG.
-        
-        Args:
-            query: Investigator question
-            evidence: Optional pre-retrieved evidence list to avoid duplicate search
-            
+        Full guarded retrieval pipeline:
+        1. Checks vector DB readiness.
+        2. Out-of-domain query detection (fast rejection without calling FAISS/Ollama).
+        3. Hybrid dense + exact-entity retrieval with min_similarity filtering.
+        4. Context relevance verification for explicit Event IDs, dates, hosts, and entities.
+
         Returns:
-            Investigation summary with recommendations
+            (evidence, abstention_reason, abstention_message)
         """
         if not self.retriever or not self.retriever.is_ready():
-            return "Error: Vector database not loaded. Run initialize_vectordb.py first."
+            return [], "no_evidence", ABSTENTION_MESSAGES["no_evidence"]
+
+        if self.retriever.faiss_store and len(self.retriever.faiss_store.documents) == 0:
+            return [], "no_evidence", ABSTENTION_MESSAGES["no_evidence"]
+
+        known_users = getattr(self.retriever, "known_users", set())
+        known_hosts = getattr(self.retriever, "known_hosts", set())
+
+        # Layer 1: Out-of-domain detection
+        domain_check = check_query_domain(query, known_users, known_hosts)
+        if not domain_check.in_domain:
+            logger.info(f"Abstained (out_of_domain) for query: {query[:80]}")
+            return [], domain_check.reason, domain_check.message
+
+        # Layer 2: Hybrid retrieval with similarity threshold
+        k = top_k if top_k is not None else self.top_k
+        evidence = self.retriever.retrieve_evidence(
+            query,
+            top_k=k,
+            min_similarity=self.min_similarity,
+        )
+        if not evidence:
+            _, entity_reason, entity_msg = filter_context_relevance(query, [], known_users, known_hosts)
+            if entity_reason:
+                logger.info(f"Abstained ({entity_reason}) for query: {query[:80]}")
+                return [], entity_reason, entity_msg
+            logger.info(f"Abstained (low_relevance) for query: {query[:80]}")
+            return [], "low_relevance", ABSTENTION_MESSAGES["low_relevance"]
+
+        # Layer 3: Context relevance verification
+        filtered, reason, msg = filter_context_relevance(query, evidence, known_users, known_hosts)
+        if reason:
+            logger.info(f"Abstained ({reason}) for query: {query[:80]}")
+            return [], reason, msg
+
+        return filtered, None, None
+
+    def answer_query(self, query: str, evidence: Optional[List[Dict]] = None) -> str:
+        """
+        Answer an investigator query using RAG with strict abstention guardrails.
+        """
+        if not self.retriever or not self.retriever.is_ready():
+            return ABSTENTION_MESSAGES["no_evidence"]
         
-        # Retrieve relevant evidence only if not already provided
         if evidence is None:
-            logger.info(f"Retrieving evidence for query: {query[:80]}...")
-            evidence = self.retriever.retrieve_evidence(
-                query,
-                top_k=self.top_k,
-                min_similarity=self.min_similarity,
-            )
+            logger.info(f"Running guarded retrieval for query: {query[:80]}...")
+            evidence, reason, msg = self.retrieve_with_guardrails(query)
+            if reason:
+                return msg or ABSTENTION_MESSAGES["low_relevance"]
         
         if not evidence:
-            return (
-                "No relevant forensic evidence was found in the uploaded logs for this query. "
-                "Try asking about Windows Event IDs, users, hosts, credential access, "
-                "lateral movement, suspicious processes, or the attack timeline."
-            )
+            return ABSTENTION_MESSAGES["low_relevance"]
         
         # Format evidence for LLM context
         context = self._format_evidence_context(evidence)
@@ -114,6 +159,9 @@ class RAGPipeline:
         # Generate response with low temperature for factual fidelity
         logger.info("Generating investigation response...")
         response = self.llm_client.generate(prompt, temperature=0.1)
+
+        if is_llm_abstention(response):
+            return ABSTENTION_MESSAGES["insufficient_evidence"]
         
         return response
     
@@ -211,7 +259,7 @@ Keep response detailed but strictly factual (300-500 words)."""
 
 STRICT RULES:
 - Use ONLY exact facts from the evidence below. Do NOT invent usernames, hosts, Event IDs, severities, or attacker intent.
-- If the evidence does not answer the question, state that clearly.
+- If the evidence does NOT contain the answer to the query, reply with EXACTLY: INSUFFICIENT_EVIDENCE
 - Keep events sorted in chronological order (earliest timestamp first).
 - Only cite MITRE ATT&CK IDs (T####) if explicitly present in the evidence.
 - Be concise and finish every section completely (max 220 words).

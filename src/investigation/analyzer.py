@@ -10,6 +10,11 @@ from dataclasses import dataclass
 import logging
 
 from ..rag.pipeline import RAGPipeline
+from ..rag.guardrails import (
+    ABSTENTION_MESSAGES,
+    is_llm_abstention,
+    verify_response_grounding,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -22,10 +27,17 @@ class InvestigationResult:
     confidence: float = 1.0
     evidence_count: int = 0
     techniques: List[str] = None
+    abstained: bool = False
+    abstention_reason: Optional[str] = None
+    grounded: bool = True
+    grounding_score: float = 1.0
+    verification_warnings: List[str] = None
     
     def __post_init__(self):
         if self.techniques is None:
             self.techniques = []
+        if self.verification_warnings is None:
+            self.verification_warnings = []
 
 
 class InvestigationAnalyzer:
@@ -73,41 +85,75 @@ class InvestigationAnalyzer:
         
         logger.info(f"Analyzing: {normalized_query}")
         
-        if not self.pipeline.is_ready():
+        # Layer 1-3: Guarded retrieval (out-of-domain, similarity threshold, context relevance)
+        if not self.pipeline.retriever or not self.pipeline.retriever.is_ready():
             return InvestigationResult(
                 query=query,
-                response="System not ready. Ensure vector database and Ollama are configured.",
-                confidence=0.0
+                response=ABSTENTION_MESSAGES["no_evidence"],
+                confidence=0.0,
+                evidence_count=0,
+                abstained=True,
+                abstention_reason="no_evidence",
+                grounded=True,
+                grounding_score=1.0,
             )
-        
-        # Get relevant evidence (filtered by pipeline.min_similarity)
-        evidence = self.pipeline.debug_evidence(normalized_query)
 
-        if not evidence:
+        evidence, reason, msg = self.pipeline.retrieve_with_guardrails(normalized_query)
+        if reason:
             return InvestigationResult(
                 query=query,
-                response=(
-                    "No relevant forensic evidence was found in the uploaded logs for this query. "
-                    "Try asking about Windows Event IDs, users, hosts, credential access, "
-                    "lateral movement, suspicious processes, or the attack timeline."
-                ),
+                response=msg or ABSTENTION_MESSAGES["low_relevance"],
                 confidence=0.0,
                 evidence_count=0,
                 techniques=[],
+                abstained=True,
+                abstention_reason=reason,
+                grounded=True,
+                grounding_score=1.0,
+            )
+
+        # Ensure LLM service is reachable before generating
+        if not self.pipeline.llm_client.is_available():
+            raise ConnectionError(
+                f"Cannot connect to Ollama service at {self.pipeline.llm_client.base_url}"
             )
         
-        # Generate response reusing retrieved evidence
+        # Layer 4: Generate response reusing retrieved evidence
         response = self.pipeline.answer_query(normalized_query, evidence=evidence)
+
+        if is_llm_abstention(response) or response == ABSTENTION_MESSAGES["insufficient_evidence"]:
+            return InvestigationResult(
+                query=query,
+                response=ABSTENTION_MESSAGES["insufficient_evidence"],
+                confidence=0.0,
+                evidence_count=len(evidence),
+                techniques=[],
+                abstained=True,
+                abstention_reason="insufficient_evidence",
+                grounded=True,
+                grounding_score=1.0,
+            )
+
+        # Layer 5: Post-generation grounding verification (hallucination check)
+        grounding = verify_response_grounding(response, evidence)
+        confidence = self._calculate_confidence(evidence)
+        if not grounding.grounded:
+            confidence = round(confidence * max(0.3, grounding.grounding_score), 3)
         
-        # Extract techniques from evidence and response
-        techniques = self._extract_techniques(evidence, response)
+        # Extract techniques from evidence only (avoid propagating hallucinated IDs)
+        techniques = self._extract_techniques(evidence, response if grounding.grounded else "")
         
         return InvestigationResult(
             query=query,
             response=response,
-            confidence=self._calculate_confidence(evidence),
+            confidence=confidence,
             evidence_count=len(evidence),
-            techniques=techniques
+            techniques=techniques,
+            abstained=False,
+            abstention_reason=None,
+            grounded=grounding.grounded,
+            grounding_score=grounding.grounding_score,
+            verification_warnings=grounding.warnings,
         )
     
     def _normalize_query(self, query: str) -> str:

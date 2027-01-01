@@ -92,25 +92,30 @@ async def submit_query(request: dict):
         is_timeline = analyzer_instance.pipeline._detect_timeline_query(query_text)
         
         if is_timeline:
-            # Retrieve evidence for timeline
+            # Guarded retrieval (out-of-domain, hybrid search, similarity threshold, entity check)
             if not analyzer_instance.pipeline.retriever or not analyzer_instance.pipeline.retriever.is_ready():
                 raise HTTPException(status_code=503, detail="Vector database not ready")
             
-            evidence = analyzer_instance.pipeline.retriever.retrieve_evidence(
+            evidence, abstention_reason, abstention_msg = analyzer_instance.pipeline.retrieve_with_guardrails(
                 query_text,
                 top_k=top_k,
-                min_similarity=analyzer_instance.pipeline.min_similarity,
             )
             
-            if not evidence:
+            if abstention_reason or not evidence:
                 return {
                     "query": query_text,
-                    "is_timeline": True,
+                    "is_timeline": False,
+                    "response": abstention_msg or "No relevant events found for the specified timeline.",
                     "events": [],
-                    "summary": "No relevant events found for the specified timeline.",
-                    "total_events": 0,
-                    "date_range": {"start": "", "end": ""},
+                    "evidence": [],
                     "confidence": 0.0,
+                    "techniques": [],
+                    "evidence_count": 0,
+                    "abstained": True,
+                    "abstention_reason": abstention_reason or "low_relevance",
+                    "grounded": True,
+                    "grounding_score": 1.0,
+                    "verification_warnings": [],
                     "response_time": time.time() - start_time
                 }
             
@@ -118,7 +123,11 @@ async def submit_query(request: dict):
             events = analyzer_instance.pipeline._parse_evidence_to_events(evidence)
             
             # Get LLM summary with strict fact-grounding and low temperature
+            from src.rag.guardrails import verify_response_grounding
             summary = "Timeline analysis complete."
+            grounding_warnings = []
+            grounded = True
+            grounding_score = 1.0
             try:
                 structured_lines = []
                 for idx, ev in enumerate(events, 1):
@@ -135,7 +144,7 @@ async def submit_query(request: dict):
 STRICT RULES:
 - Copy exact EventID, Host, User, Timestamp, and Severity values verbatim. Do NOT change severity levels or swap hostnames between events.
 - Start with item #1 (the earliest event listed). Mention all listed events briefly.
-- Do NOT speculate about attacker intent, "sophisticated attacks", or unstated outcomes.
+- Do NOT speculate about attacker intent, "sophisticated attacks", "stolen credentials", or unstated outcomes.
 - Write 3-4 concise factual sentences.
 
 CHRONOLOGICAL EVENTS:
@@ -148,6 +157,11 @@ FACTUAL SUMMARY:"""
                 if summary.startswith("Error:"):
                     logger.warning(f"LLM returned error: {summary}")
                     raise Exception(summary)
+
+                grounding = verify_response_grounding(summary, evidence)
+                grounded = grounding.grounded
+                grounding_score = grounding.grounding_score
+                grounding_warnings = grounding.warnings
             except Exception as e:
                 logger.warning(f"LLM request failed ({type(e).__name__}), using fallback summary: {e}")
                 if events:
@@ -159,7 +173,7 @@ FACTUAL SUMMARY:"""
                             techniques.update(e['mitre_techniques'])
                     
                     cat_str = ', '.join(sorted(categories))
-                    tech_str = ', '.join(sorted(techniques)) if techniques else 'various attack techniques'
+                    tech_str = ', '.join(sorted(techniques)) if techniques else 'none explicitly mapped'
                     
                     # Get time range from events
                     timestamps = [e['timestamp'] for e in events if e.get('timestamp')]
@@ -182,6 +196,8 @@ FACTUAL SUMMARY:"""
             
             response_time = time.time() - start_time
             confidence = analyzer_instance._calculate_confidence(evidence)
+            if not grounded:
+                confidence = round(confidence * max(0.3, grounding_score), 3)
             _record_history(query_text, True, confidence, response_time)
             
             # Return structured timeline
@@ -193,6 +209,11 @@ FACTUAL SUMMARY:"""
                 "total_events": len(events),
                 "date_range": date_range,
                 "confidence": confidence,
+                "abstained": False,
+                "abstention_reason": None,
+                "grounded": grounded,
+                "grounding_score": grounding_score,
+                "verification_warnings": grounding_warnings,
                 "response_time": response_time
             }
         else:
@@ -212,7 +233,12 @@ FACTUAL SUMMARY:"""
                 "confidence": result.confidence,
                 "techniques": techniques,
                 "response_time": response_time,
-                "evidence_count": result.evidence_count
+                "evidence_count": result.evidence_count,
+                "abstained": result.abstained,
+                "abstention_reason": result.abstention_reason,
+                "grounded": result.grounded,
+                "grounding_score": result.grounding_score,
+                "verification_warnings": result.verification_warnings,
             }
     
     except HTTPException:
