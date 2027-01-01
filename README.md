@@ -1,641 +1,299 @@
 # TraceGuard AI - Offline Cyber Investigation Assistant
 
-> An advanced offline cyber investigation system powered by local LLM and retrieval-augmented generation (RAG). Analyze Windows Event Logs and network traffic to detect attack patterns, credential dumping, lateral movement, and other cyber threats—without any cloud dependencies.
+> An offline-first cyber investigation assistant powered by a local LLM (Ollama) and Retrieval-Augmented Generation (RAG). Upload Windows Event Logs (`.evtx`), parse and enrich them into structured forensic narratives, index them in FAISS, and investigate attack patterns, credential access, lateral movement, defense evasion, and timelines — completely locally without cloud APIs.
+
+---
 
 ## 🎯 Project Goals
 
-- **Offline-First**: Complete analysis without cloud APIs or internet connectivity
-- **Forensic Analysis**: Parse and analyze Windows Event Logs (.evtx) and network traffic (.pcap)
-- **Intelligent Retrieval**: Vector-based document retrieval using embeddings and FAISS
-- **LLM Reasoning**: Use local Llama 3.2:1b LLM to generate investigation insights
-- **Attack Detection**: Map findings to MITRE ATT&CK techniques for threat intelligence
-- **Modular Architecture**: Clean Python codebase, easy to extend and customize
+- **Offline-First & Private:** All parsing, embedding, vector search, and LLM inference run locally on your machine with no cloud API dependencies.
+- **Forensic Log Analysis:** Parse Windows Event Logs (`.evtx`) with real `TimeCreated` timestamps, `<EventData>` + `<UserData>` extraction, SID resolution, and event enrichment.
+- **Accurate Retrieval (RAG):** Dense embeddings (`all-MiniLM-L6-v2`) + exact FAISS vector search (`IndexFlatL2`) with similarity thresholding to reject out-of-scope queries.
+- **Local LLM Reasoning:** Uses Ollama (`llama3.2:1b` default, configurable via `OLLAMA_MODEL`) with strict anti-hallucination prompting and low temperature (`0.1`).
+- **Threat Intelligence:** Hybrid MITRE ATT&CK technique mapping across event metadata, regex extraction, and keyword inference.
+- **Web Application + REST API:** Modern Next.js 16 interface backed by a FastAPI server with background indexing and live progress polling.
 
-## 📋 Features
+---
 
-### Evidence Analysis
-- **Event Log Parsing**: Extract EventID, timestamp, user, process name, description from .evtx files
-- **SID Resolution**: Automatically convert Windows Security IDs to usernames for readability
-- **Event Enrichment**: Transform raw event logs into human-readable narratives with attack significance
-- **Network Traffic Analysis**: Parse .pcap files for source/destination IPs, protocols, ports
-- **Evidence Aggregation**: All evidence consolidated into `data/lateral_movement/` for unified processing
-- **MITRE ATT&CK Mapping**: Automatic technique identification across 50+ event types
+## 🏗️ Architecture & End-to-End Pipeline
 
-### RAG Pipeline
-- **Embeddings**: Generate vector embeddings using `sentence-transformers` (all-MiniLM-L6-v2)
-- **Vector Database**: Store and retrieve evidence using FAISS
-- **Document Retrieval**: Fetch top-5 most relevant evidence based on queries
-- **LLM Integration**: Ollama with Llama 3.2:1b (llama3.2:1b) for coherent investigation analysis
-- **Rich Narrative Documents**: Automatic enrichment of raw logs with human-readable descriptions
-- **SID Resolution**: Converts Windows SIDs (e.g., S-1-5-18) to readable usernames (e.g., SYSTEM)
-- **Event Interpretation**: Translates 50+ Windows Event IDs into understandable attack narratives
-
-### Investigation Interface
-- **Interactive CLI**: Ask multi-turn questions about forensic evidence
-- **MITRE ATT&CK Mapping**: Automatic mapping of findings to attack techniques
-- **Formatted Output**: Investigation summaries with evidence sources and confidence scores
-
-## 🔧 Recent Improvements (v1.1)
-
-### File Categorization
-- ✅ **Fixed**: File upload now correctly routes to selected category folders
-- ✅ **UI Enhancement**: Added warning box clarifying that all files in a batch use the same category
-- ✅ **Workflow**: Upload in separate batches for different categories
-
-### Forensic Analysis Accuracy
-- ✅ **Event Descriptions**: Added detailed forensic context for 14+ event types:
-  - Event 3: Process creation events
-  - Event 18: Sysmon pipe created/connected (lateral movement indicator)
-  - Event 169: NTLM authentication attempts
-  - Event 193: Token right adjustment (privilege escalation)
-  - Events 4663-4665: Object access and credential dumping indicators
-  - And more...
-- ✅ **Evidence Quality**: Events no longer show "[UNKNOWN]" descriptions
-- ✅ **Proper Context**: Each event includes forensic significance and attack phase information
-
-### LLM Accuracy & Anti-Hallucination
-- ✅ **Hardened Prompts**: Added explicit guardrails to prevent LLM from:
-  - Inventing time durations not supported by timestamps
-  - Claiming "exploits" without evidence
-  - Fabricating usernames or process names
-  - Making unsupported assumptions
-- ✅ **Evidence-Based Analysis**: LLM now states data limitations explicitly
-- ✅ **Fact Checking**: Only information explicitly in forensic evidence is reported
-
-## 🏗️ Architecture
-
-```
-Evidence Files (.evtx / .pcap)
-      ↓
-[1. Log Parsing] → Structured Events
-      ↓
-[2. Document Building] → Investigation Documents
-      ↓
-[3. Embedding Generation] → Vector Embeddings
-      ↓
-[4. Vector Storage] → FAISS Index
-      ↓
-         User Query
-             ↓
-[5. Retrieval] → Top-5 Relevant Evidence
-             ↓
-      [6. LLM Reasoning]
-             ↓
-    Investigation Insights
+```text
+Evidence Files (.evtx)
+        ↓
+[1. EVTX Parsing] → python-evtx + XML namespace parser (<EventData> & <UserData>)
+        ↓              + FILETIME timestamp normalization + SID resolution
+[2. Forensic Enrichment] → DocumentBuilder + WindowsEventInterpreter narratives
+        ↓                   + MITRE ATT&CK tagging + evidence_catalog.json
+[3. Dense Embeddings] → sentence-transformers (all-MiniLM-L6-v2, 384-dim, CPU)
+        ↓                cached to embeddings/embeddings.npy
+[4. Vector Storage] → FAISS IndexFlatL2 (exact L2 search) + metadata.json
+        ↓
+    User Query
+        ↓
+[5. Query Processing] → Abbreviation expansion + intent routing (timeline vs. Q&A)
+        ↓
+[6. Thresholded Retrieval] → FAISS top-K search + min_similarity >= 0.42 filter
+        ↓                     (instant rejection for off-topic queries)
+[7. Local LLM Reasoning] → Ollama /api/generate (llama3.2:1b, temp=0.1, num_ctx=2048)
+        ↓                   + strict grounding rules + deterministic fallback
+Investigation Summary / Structured Timeline
 ```
 
-### Project Structure
+---
 
-```
+## 🧠 Core Techniques Used
+
+### 1. Data Ingestion & Preprocessing
+- **Binary Log Parsing (`src/parsers/evtx_parser.py`):** Uses `python-evtx` and `xml.etree.ElementTree` with Windows Event XML namespace handling, extracting fields from both `<EventData>` and `<UserData>` (e.g., `EVT-1102` LogFileCleared).
+- **Timestamp Normalization:** Parses Windows `SystemTime` strings across both `'T'` and space separators, optional `Z`/UTC offsets, and 7-digit FILETIME fractional seconds (truncated to Python microseconds) so real historical event times are preserved instead of falling back to parse time.
+- **Username-First Extraction & SID Resolution (`src/utils/sid_resolver.py`):** Prefers explicit usernames (`SubjectUserName`, `TargetUserName`, `UserName`, `AccountName`) over raw SIDs and resolves well-known SIDs (`S-1-5-18` → `SYSTEM`, RID `-500` → `Administrator`, `-512` → `Domain Admins`) with an in-memory cache.
+- **Forensic Event Enrichment (`src/utils/event_enrichment.py`, `src/processors/document_builder.py`):** Converts raw numeric Event IDs (e.g., `1`, `3`, `4`, `11`, `104`, `1102`, `4624`, `4625`, `4648`, `4656`, `4662`, `4663`, `4664`, `4688`, `4719`, `4720`, `4722`, `4738`, `4794`, `5136`, `5145`) into structured English narratives — crucial because dense embedding models match natural-language descriptions far better than raw XML.
+- **Precomputed Catalog Materialization:** Builds `data_parsed/evidence_catalog.json` during indexing so dashboard, timeline, and statistics endpoints never re-parse `.evtx` files on every request.
+
+### 2. Embedding Model & Similarity Search
+| Component | Implementation |
+|---|---|
+| **Embedding Model** | `all-MiniLM-L6-v2` (`sentence-transformers`, Bi-Encoder) |
+| **Vector Dimension** | `384` floating-point dimensions (`float32`) |
+| **Encoding Device & Batching** | `cpu`, `batch_size=32` |
+| **Embedding Cache** | `embeddings/embeddings.npy` |
+| **Vector Database** | FAISS (`faiss-cpu`), persisted to `vectordb/faiss_index.bin` |
+| **Index / Search Algorithm** | **`IndexFlatL2`** — exact (brute-force) L2 / Euclidean distance nearest-neighbor search (no approximation) |
+| **Score Conversion** | `similarity = 1.0 / (1.0 + L2_distance)` (bounded in `(0, 1]`; smaller distance → higher similarity) |
+| **Relevance Threshold** | `min_similarity = 0.42` (measured gap on dataset: off-topic `0.348–0.370` vs. forensic `0.457–0.597`) |
+| **Code** | `src/embeddings/embedding_service.py`, `src/storage/faiss_store.py`, `src/rag/retriever.py` |
+
+*(Because `all-MiniLM-L6-v2` outputs normalized unit vectors, exact L2 distance produces the same ranking as cosine similarity — only the numeric scale differs.)*
+
+### 3. RAG & Investigation Techniques
+- **Retrieval-Augmented Generation (RAG) (`src/rag/pipeline.py`):** Grounds every LLM response strictly in retrieved forensic records instead of model memory.
+- **Out-of-Scope Rejection:** Queries whose top FAISS matches fall below `min_similarity = 0.42` return immediately without calling Ollama (prevents hallucinated answers on unrelated questions like `"Who is Virat Kohli?"` and avoids wasted inference time).
+- **Query Normalization / Abbreviation Expansion (`src/investigation/analyzer.py`):** Expands forensic acronyms (`LSASS`, `SMB`, `RDP`, `WMI`, `UAC`, `ACE`, `SID`, `GUID`) before retrieval to improve semantic recall.
+- **Intent Routing (Query Classification):** `_detect_timeline_query()` detects chronology keywords (`timeline`, `sequence`, `order`, `when did`, etc.) and routes to a structured timeline view; all other queries route to analytical RAG Q&A.
+- **Hybrid MITRE ATT&CK Mapping:** Combines metadata lookup, regex pattern extraction (`T\d{4}`), and keyword-based inference.
+- **Evidence Reuse:** Passes already-retrieved evidence from `debug_evidence()` into `answer_query()` so embedding + FAISS search runs only once per query.
+
+### 4. LLM Prompting & Reliability
+- **Offline Local Inference (`src/rag/llm_client.py`):** Calls Ollama's local REST API (`http://localhost:11434/api/generate`) with `llama3.2:1b` by default (override via `OLLAMA_MODEL` env var).
+- **Anti-Hallucination Prompt Engineering:**
+  - Explicit grounding rules: use only verbatim Event IDs, timestamps, hosts, users, and severities; never speculate on attacker intent.
+  - **Clean Context Headers:** Uses `[EVIDENCE 1]`, `[EVIDENCE 2]`, etc. without exposing `Relevance: XX%` inside the prompt so the LLM cannot mistake similarity scores for Event IDs or MITRE IDs.
+  - **Low Temperature:** `temperature = 0.1` for deterministic, factual responses.
+  - **Controlled Context & Output Length:** `num_ctx = 2048`, `num_predict = 650` (passed inside Ollama's `options` object) to manage RAM/VRAM and prevent mid-sentence truncation.
+  - **Warm Keep-Alive:** `keep_alive = "10m"` keeps the model loaded between queries.
+- **Multi-Factor Confidence Scoring:** Weighted score combining evidence count (`25%`), average similarity (`40%`), score consistency/variance (`20%`), and minimum quality threshold (`15%`).
+- **Deterministic Fallback Summarization:** If Ollama fails or times out during a timeline query, `backend/routes/query.py` generates a factual summary directly from structured event metadata.
+
+### 5. Backend & System Design
+- **FastAPI + Pydantic (`backend/`):** Typed REST API with automatic OpenAPI/Swagger docs at `/docs`.
+- **Lazy Initialization:** Loads PyTorch, `sentence-transformers`, and FAISS only on the first investigation query (fast server startup).
+- **Background Worker Thread + Live Polling:** `POST /api/processing/run` executes `initialize_vectordb()` in a daemon thread while the UI polls `GET /api/processing/status` every `1.5s` for real stage/progress updates.
+- **`mtime`-Based In-Memory Caching (`backend/routes/stats.py`):** Caches parsed `evidence_catalog.json` summaries and invalidates automatically when the file's modification time changes or disappears.
+- **Cache Coherency on Rebuild:** Rebuilding the vector DB clears both the stats cache and the cached `InvestigationAnalyzer` (plus old session query history) so updated evidence is served immediately without restarting.
+- **Security & Error Hygiene:**
+  - Path-traversal protection on `DELETE /api/files/{file_id}` (`os.path.basename` + `os.path.commonpath`).
+  - File-extension validation (`.evtx`, `.pcap`) and CORS allowlist (`http://localhost:3000`).
+  - Unique composite disk IDs (`category/filename`) to prevent React key collisions across categories.
+  - Accurate HTTP status codes (`400` validation, `404` missing, `503` Ollama unreachable, `504` LLM timeout).
+
+### 6. Frontend & DevOps
+- **Next.js 16 (App Router + Turbopack) + React 19 + TypeScript + Tailwind CSS v4** with explicit `turbopack.root` configuration in `frontend/next.config.mjs`.
+- **Full-Viewport Split Chat UI (`/investigation`):** Flush beside the sidebar with a pinned bottom composer, scrollable compact artifacts list, quick-prompt chips, and thin custom scrollbars.
+- **Safe Custom Markdown Rendering:** `FormattedMessage` parses `**bold**` headings/text, inline `` `code` ``, bullet lists, and numbered lists directly into React elements (no `dangerouslySetInnerHTML` / XSS risk).
+- **Live Data Only (No Mock Metrics):** Landing page (`HomeStats`), Monitor (`/dashboard`), Timeline (`/timeline`), and Forensic Metrics (`/statistics`) display live values from the backend API (no hardcoded placeholder statistics).
+- **Recharts Visualizations:** Category distribution and severity charts with entrance animations disabled (`isAnimationActive={false}`) for instant rendering.
+- **Containerization:** Multi-service `docker-compose.yml` (`frontend`, `backend`, `ollama`) on a shared bridge network with mounted volumes.
+
+---
+
+## 📁 Project Structure
+
+```text
 TraceGuard AI/
 ├── backend/                  # FastAPI REST API
-│   ├── app.py                # Main application (12 endpoints)
-│   ├── models.py             # Pydantic data models
-│   ├── requirements.txt       # Python dependencies
-│   └── routes/               # API endpoint modules
-│       ├── files.py          # File upload/management (auto-consolidates to lateral_movement)
-│       ├── query.py          # Investigation queries
-│       ├── stats.py          # Statistics & timeline
-│       ├── processing.py     # Pipeline status
-│       └── settings.py       # Configuration
-├── frontend/                 # Next.js React web interface
-│   ├── app/                  # Pages (Dashboard, Upload, Investigation, Settings)
-│   ├── components/           # UI components (60+)
-│   ├── hooks/                # React hooks (useQuery, useFiles, useStats)
-│   ├── lib/                  # API client
-│   ├── package.json          # Node dependencies
-│   └── .env.local            # Frontend environment config
-├── src/                      # Core investigation modules
-│   ├── parsers/              # EVTX & PCAP parsing
-│   ├── processors/           # Evidence processing & aggregation
-│   ├── embeddings/           # Embedding generation
-│   ├── storage/              # FAISS vector database
-│   ├── rag/                  # RAG pipeline with enrichment
-│   ├── investigation/        # Analysis & MITRE mapping
-│   └── utils/                # Utilities
-│       ├── logger.py         # Logging configuration
-│       ├── sid_resolver.py   # SID-to-username resolution
-│       ├── event_enrichment.py # Event interpretation & enrichment
-│       └── helpers.py        # Helper functions
-├── data/                     # Forensic evidence (organized by category)
-│   ├── credential_access/    # Credential access events (.evtx files)
-│   ├── execution/            # Execution events (.evtx files)
-│   ├── lateral_movement/     # Lateral movement events (.evtx files)
-│   └── network_logs/         # PCAP network traffic files
-├── data_parsed/              # Processed evidence catalog + enrichment metadata
-├── vectordb/                 # FAISS vector database with enriched documents
-├── embeddings/               # Generated embeddings directory
-├── docker-compose.yml        # Docker container orchestration
-├── Dockerfile.backend        # FastAPI container
-├── Dockerfile.frontend       # Next.js container
-└── README.md                 # This file
+│   ├── app.py                # Main FastAPI app (supports root or backend/ launch)
+│   ├── models.py             # Pydantic schemas
+│   ├── requirements.txt      # Python dependencies
+│   └── routes/
+│       ├── files.py          # Upload, list (?include_existing=true), delete
+│       ├── query.py          # RAG queries, timeline routing, history, suggestions
+│       ├── stats.py          # mtime-cached statistics & timeline endpoints
+│       └── processing.py     # Background parse/embed/index runner, status, logs
+├── frontend/                 # Next.js 16 React web interface
+│   ├── app/
+│   │   ├── page.tsx          # Overview / landing page (live HomeStats)
+│   │   ├── dashboard/        # Monitor (events, charts, severity, recent files)
+│   │   ├── upload/           # Evidence Ingestion + Build Vector DB controls
+│   │   ├── investigation/    # Analysis Lab (full-viewport RAG chat UI)
+│   │   ├── timeline/         # Chronological evidence timeline
+│   │   └── statistics/       # Forensic Metrics & MITRE ATT&CK breakdown
+│   ├── components/           # Layout (sidebar, mobile-nav), timeline-view, UI kit
+│   ├── hooks/                # useFiles, useQuery, useStats
+│   ├── lib/                  # api.ts (API_BASE_URL), utils.ts
+│   ├── next.config.mjs       # turbopack.root configured for frontend/
+│   └── .env.local            # NEXT_PUBLIC_API_URL=http://localhost:8001
+├── src/                      # Core forensic & RAG engine
+│   ├── config.py             # Config loader (with env/default fallback)
+│   ├── parsers/              # EVTX parser & data models
+│   ├── processors/           # DocumentBuilder, chunking, evidence aggregation
+│   ├── embeddings/           # SentenceTransformer embedding service
+│   ├── storage/              # FAISS IndexFlatL2 store
+│   ├── rag/                  # Retriever, RAGPipeline, OllamaClient
+│   ├── investigation/        # InvestigationAnalyzer, MITREMapper
+│   └── utils/                # SIDResolver, WindowsEventInterpreter, logger, helpers
+├── data/                     # Evidence files by category (gitignored)
+│   ├── credential_access/
+│   ├── execution/
+│   ├── lateral_movement/
+│   └── network_logs/
+├── data_parsed/              # evidence_catalog.json (gitignored)
+├── embeddings/               # embeddings.npy cache (gitignored)
+├── vectordb/                 # faiss_index.bin, documents.txt, metadata.json (gitignored)
+├── logs/                     # traceguard.log (gitignored)
+├── initialize_vectordb.py    # CLI pipeline runner (parse → embed → FAISS → catalog)
+├── docker-compose.yml        # Multi-service Docker orchestration
+├── Dockerfile.backend
+├── Dockerfile.frontend
+└── README.md
 ```
 
-## 🚀 Quick Start
+---
+
+## 🚀 How to Run Locally (Windows PowerShell)
 
 ### Prerequisites
+- **Python 3.10+** (tested on `3.13.1`)
+- **Node.js 18+** (tested on `v22.18.0`)
+- **Ollama** installed from https://ollama.com with `llama3.2:1b` pulled:
+  ```powershell
+  ollama pull llama3.2:1b
+  ollama list
+  ```
 
-1. **Python 3.10+**
-2. **Ollama** (for local LLM inference)
-   - Download from https://ollama.ai
-   - Install and run: `ollama serve`
-
-### Installation
-
-1. **Clone the repository** (or download the project)
-   ```bash
-   cd TraceGuard\ AI
-   ```
-
-2. **Create a Python virtual environment** (recommended)
-   ```bash
-   # Windows
-   python -m venv venv
-   venv\Scripts\activate
-   
-   # macOS/Linux
-   python3 -m venv venv
-   source venv/bin/activate
-   ```
-
-3. **Install dependencies**
-   ```bash
-   pip install -r requirements.txt
-   ```
-
-4. **Verify the setup**
-   ```bash
-   python scripts/utils/validate_setup.py
-   ```
-   
-   This checks:
-   - Python version (3.10+)
-   - All dependencies installed
-   - Ollama service running
-   - Llama 3.2:1b (llama3.2:1b) model available
-   - Data files present
-
-### Initialize Ollama (one-time setup)
-
-```bash
-# In a separate terminal (keep running)
-ollama serve
-
-# In another terminal, pull the model
-ollama pull llama3.2:1b
-```
-
-Verify with:
-```bash
-ollama list
-```
-
-You should see `llama3.2:1b` in the list.
-
-### Initialize System & Vector Database
-This command parses all evidence files, generates **Rich Narrative Documents** with enrichment, creates embeddings, and builds the FAISS index.
-
-```bash
-python initialize_vectordb.py
-```
-
-**What this script does:**
-1. **Parses Evidence**: Extracts structured events from all `.evtx` files organized by category in `data/`.
-2. **SID Resolution**: Converts Windows Security IDs (e.g., S-1-5-18) to human-readable usernames (e.g., SYSTEM).
-3. **Event Interpretation**: Translates 50+ Windows Event IDs into rich narrative descriptions with attack significance.
-4. **Rich Document Building**: Uses `DocumentBuilder` to transform enriched logs into high-fidelity "AI-friendly" narratives with proper forensic context.
-5. **MITRE Mapping**: Automatically identifies and tags MITRE ATT&CK techniques for each event.
-6. **Builds Catalog**: Creates `data_parsed/evidence_catalog.json` used by the Dashboard for stats and the Timeline.
-7. **Generates Embeddings**: Converts enriched documents into 384-dimensional vectors using `all-MiniLM-L6-v2`.
-8. **Initializes FAISS**: Saves the search index to `vectordb/` for instant retrieval during investigation.
-
-**⚠️ Important**: After uploading new evidence or updating descriptions, always rebuild the vector database to ensure accurate analysis:
-```bash
-# Delete old database
-Remove-Item -Path "vectordb" -Force -Recurse -ErrorAction SilentlyContinue
-Remove-Item -Path "embeddings" -Force -Recurse -ErrorAction SilentlyContinue
-
-# Rebuild with new evidence
-python initialize_vectordb.py
-```
-
-### Interactive Investigation (CLI)
-Once initialized, you can launch the investigator CLI to query the system.
-```bash
-# Note: Ensure you have an investigation script or use the web UI
-# python run_investigation.py
-```
-
-Then ask questions:
-```
-? What credential dumping activity was detected?
-? Was lateral movement detected?
-? Summarize the attack timeline.
-? Exit
-```
-
-## 🌐 Web Application Interface
-
-### Quick Start (Recommended)
-
-The web application provides a modern browser-based interface for the same investigation capabilities.
-
-#### Prerequisites
-- Python 3.11+
-- Node.js 18+
-- Ollama running locally (`ollama serve` on port 11434)
-
-#### Option 1: Local Development (2 min)
-
-**Terminal 1: Start Backend API**
-```bash
+### One-Time Dependency Setup
+```powershell
+# Backend virtual environment
 cd backend
+python -m venv venv
+.\venv\Scripts\Activate.ps1
 pip install -r requirements.txt
+
+# Frontend dependencies
+cd ..\frontend
+npm install
+```
+
+### Start Services (3 Terminals)
+
+**Terminal 1 — Ollama (Local LLM Server)**
+```powershell
+# If Ollama's Windows tray app is running in the background, quit it first
+# (or stop it with: Stop-Process -Name "ollama app","ollama" -Force -ErrorAction SilentlyContinue)
+
+# Start Ollama in your terminal (use CPU mode on low-VRAM GPUs like 2GB MX550):
+$env:CUDA_VISIBLE_DEVICES="-1"
+ollama serve
+```
+*(Optional: preload/test the model in another shell with `ollama run llama3.2:1b`. Press `Ctrl+C` in Terminal 1 when finished so nothing remains running in the background.)*
+
+**Terminal 2 — FastAPI Backend (`http://localhost:8001`)**
+```powershell
+cd "c:\Users\admin\Projects\TraceGuard AI\backend"
+.\venv\Scripts\Activate.ps1
 python app.py
 ```
-✅ Backend runs on `http://localhost:8001`
+*(Optional: switch model with `$env:OLLAMA_MODEL="qwen2.5:1.5b-instruct"` before running `python app.py`.)*
 
-**Terminal 2: Start Frontend**
-```bash
-cd frontend
-npm install
-npm run dev
+**Terminal 3 — Next.js Frontend (`http://localhost:3000`)**
+```powershell
+cd "c:\Users\admin\Projects\TraceGuard AI\frontend"
+npm run build
+npm start
 ```
-✅ Frontend runs on `http://localhost:3000`
+*(For live UI development with hot reload, use `npm run dev` instead. Production mode `npm run build && npm start` gives instant page-to-page navigation.)*
 
-**Open your browser**: Navigate to `http://localhost:3000`
+### End-to-End Investigation Workflow
+1. Open **`http://localhost:3000`**.
+2. Go to **Evidence Ingestion (`/upload`)**, select `.evtx` file(s) and a category, and click **Upload Evidence**.
+   *(Each batch uploads to the selected category — upload separate batches for different categories.)*
+3. Click **Build Vector DB** in the **Parse, Embed & Index** panel and wait until progress reaches `100%`.
+   *(CLI alternative: `.\backend\venv\Scripts\python.exe initialize_vectordb.py` — always rebuild after adding or deleting evidence.)*
+4. Inspect **Monitor (`/dashboard`)**, **Evidence Timeline (`/timeline`)**, and **Forensic Metrics (`/statistics`)**.
+5. Open **Analysis Lab (`/investigation`)** and ask questions such as:
+   - `"Summarize the attack timeline"`
+   - `"What credential dumping activity occurred?"`
+   - `"Was lateral movement detected?"`
+   - `"What suspicious processes executed?"`
+   - `"Which MITRE ATT&CK techniques were used?"`
 
-#### Option 2: Docker Deployment (Production)
+---
 
-```bash
-docker-compose up --build
+## 🐳 Alternative: Docker Compose
+
+```powershell
+docker compose up --build
+```
+Pull the LLM inside the Ollama container (first time):
+```powershell
+docker compose exec ollama ollama pull llama3.2:1b
+```
+Stop containers:
+```powershell
+docker compose down
 ```
 
-This starts:
-- **Frontend**: http://localhost:3000
-- **Backend**: http://localhost:8001
-- **Ollama**: http://localhost:11434 (if configured)
+---
 
-### Web Application Features
+## 🔌 REST API Endpoints
 
-#### Dashboard
-- Real-time statistics for tracked nodes, evidence files, and MITRE techniques
-- High-level category distribution (Execution, Lateral Movement, etc.)
-- Dynamic status update system for the backend pipeline
+| Method | Endpoint | Description |
+|---|---|---|
+| `GET` | `/` | Basic API status |
+| `GET` | `/api/health` | Health check |
+| `POST` | `/api/files/upload` | Upload `.evtx` or `.pcap` file with category & notes |
+| `GET` | `/api/files/` | List session-uploaded files (`?include_existing=true` includes files on disk in `data/`) |
+| `DELETE` | `/api/files/{file_id}` | Delete uploaded file (with path-traversal protection) |
+| `POST` | `/api/processing/run` | Run parse → embed → FAISS → catalog pipeline in background |
+| `GET` | `/api/processing/status` | Live pipeline stage, progress, and `vectordb_ready` status |
+| `GET` | `/api/processing/logs` | Recent pipeline log lines |
+| `GET` | `/api/stats/` | `mtime`-cached event counts, categories, severity, and techniques |
+| `GET` | `/api/stats/timeline` | `mtime`-cached chronological timeline preview |
+| `POST` | `/api/query/` | Submit RAG investigation or timeline query |
+| `GET` | `/api/query/suggestions` | Example investigation queries |
+| `GET` | `/api/query/history` | Session query history |
 
-#### File Upload
-- Professional evidentiary upload with **Forensic Category** selection
-- Multi-file drag & drop support for `.evtx` and `.pcap`
-- **Category-Based Storage**: Files are organized by selected category:
-  - ✅ **Execution Analysis** → `data/execution/`
-  - ✅ **Credential Access** → `data/credential_access/`
-  - ✅ **Lateral Movement** → `data/lateral_movement/`
-  - ✅ **Network Forensic Logs** → `data/network_logs/`
-- **Important**: All files in a single upload batch use the same category. Upload in separate batches for different categories.
-- Warning box clarifies: "All [X] file(s) will be uploaded to [CATEGORY]"
+Interactive API docs: **`http://localhost:8001/docs`**
 
-#### Investigation Interface
-- Context-aware querying using retrieved forensic evidence
-- Integrated MITRE ATT&CK technique mapping and confidence scoring
-- Detailed source attribution for every AI-generated finding
+---
 
-#### Timeline
-- Narrative-style event sequences built using `DocumentBuilder`
-- Detailed event descriptions with process names, user IDs, and timestamps
+## ⚙️ Environment Variables
 
-#### Statistics
-- Deep-dive analytics on attack categories and severity levels
-- Top MITRE techniques identified across the entire evidence base
-
-#### Settings
-- View current configuration
-- LLM model information
-- Embedding model details
-- Data directory paths
-
-### API Endpoints
-
-The backend provides a RESTful API (used by the web frontend):
-
-**File Management**
-- `POST /api/files/upload` - Upload forensic files
-- `GET /api/files/` - List uploaded files
-- `DELETE /api/files/{file_id}` - Delete file
-- `POST /api/files/reprocess/{file_id}` - Reprocess file
-
-**Investigation Queries**
-- `POST /api/query/` - Submit investigation query
-- `GET /api/query/suggestions` - Get example queries
-- `GET /api/query/history` - Get query history
-
-**Analytics**
-- `GET /api/stats/` - Get event statistics
-- `GET /api/stats/timeline` - Get chronological timeline
-
-**System**
-- `GET /api/settings/` - Get current configuration
-- `PUT /api/settings/` - Update settings
-- `GET /api/processing/status` - Get pipeline status
-- `GET /api/processing/logs` - Get processing logs
-- `GET /` - API health check
-
-### Environment Configuration
-
-**Backend** (`backend/.env`):
+**Backend (optional overrides):**
 ```env
-BACKEND_HOST=127.0.0.1
+BACKEND_HOST=localhost
 BACKEND_PORT=8001
 OLLAMA_URL=http://localhost:11434
-LLM_MODEL=llama3.2:1b
-```
-DATA_DIR=./data
-VECTORDB_DIR=./vectordb
-EMBEDDING_MODEL_PATH=./embeddings/all-MiniLM-L6-v2
+OLLAMA_MODEL=llama3.2:1b
 ```
 
-**Frontend** (`frontend/.env.local`):
+**Frontend (`frontend/.env.local`):**
 ```env
 NEXT_PUBLIC_API_URL=http://localhost:8001
 ```
 
-## 📚 Example Queries
-
-The system can answer questions like:
-
-- **"What credential dumping activity occurred?"**
-  - Retrieves LSASS access events, mimikatz detection
-  - Maps to T1003 (OS Credential Dumping)
-
-- **"Was lateral movement detected?"**
-  - Finds PowerShell remoting, WMIC execution, service enumeration
-  - Maps to T1570, T1021 (Lateral Tool Transfer, Remote Services)
-
-- **"What suspicious processes ran on the system?"**
-  - Identifies execution events with unusual command lines
-  - Lists ProcessIDs, users, timestamps
-
-- **"Summarize the attack timeline."**
-  - Correlates events by time window
-  - Reconstructs attack sequence
-
-- **"Are there suspicious network communications?"**
-  - Analyzes PCAP data for unusual IPs/ports
-  - Identifies potential C2 communication
-
-## 🔧 Configuration
-
-Edit [config/settings.yaml](config/settings.yaml) to customize:
-
-```yaml
-embeddings:
-  chunk_size: 512              # Document chunk size (tokens)
-  model: all-MiniLM-L6-v2      # Embedding model
-
-retrieval:
-  top_k: 5                     # Number of documents to retrieve
-
-llm:
-  model: llama3.2:1b           # Local LLM model
-  temperature: 0.7             # Generation temperature
-  max_tokens: 1024             # Max response length
-
-investigation:
-  enable_mitre_mapping: true   # Enable MITRE ATT&CK mapping
-```
-
-## 🗂️ Supported Data Formats
-
-### Windows Event Logs (.evtx)
-- Event ID
-- Timestamp
-- User/SID
-- Process name
-- Computer name
-- Event description
-
-### Network Traffic (.pcap)
-- Source IP / Port
-- Destination IP / Port
-- Protocol (TCP/UDP/ICMP)
-- Packet size
-- Timestamp
-
-## 📊 Performance Characteristics
-
-| Metric | Value |
-|--------|-------|
-| **Embedding Model** | all-MiniLM-L6-v2 (384 dimensions) |
-| **Vector DB** | FAISS IndexFlatL2 |
-| **Retrieval Speed** | ~100ms for top-5 documents |
-| **LLM Inference** | ~1-2 seconds (Llama 3.2:1b on GPU) |
-| **Memory Usage** | ~2-4GB (embeddings + LLM) |
-| **Max Documents** | Tested with 5000+ vectors |
+---
 
 ## 🐛 Troubleshooting
 
-### Web Application
-
-**Frontend fails to start**
-```
-Error: Cannot find module '@/...'
-```
-**Solution**: 
-```bash
-cd frontend
-npm install
-npm run dev
-```
-
-**Backend API not responding**
-```
-fetch failed: Cannot connect to localhost:8001
-```
-**Solution**:
-```bash
-# Check backend is running
-curl http://localhost:8001/
-
-# Or start it
-cd backend
-python app.py
-```
-
-**File upload fails**
-```
-Error: File could not be saved
-```
-**Solution**:
-- Verify `data/lateral_movement/` and `data/network_logs/` directories exist
-- Check file size (supports any size via chunked upload)
-- Ensure read/write permissions
-- All `.evtx` files are auto-consolidated to `data/lateral_movement/` regardless of category selection
-
-**Vector database initialization shows no documents**
-```
-ERROR: No documents found to index!
-```
-**Solution**:
-- Upload `.evtx` files through the web interface or place them in `data/lateral_movement/`
-- Verify files exist: `ls data/lateral_movement/`
-- Run `python initialize_vectordb.py` again
-
-**API calls timeout**
-```
-504 Gateway Timeout
-```
-**Solution**:
-- Backend is processing a long query (LLM inference takes 10-30s)
-- Check browser console for details
-- Verify Ollama is running: `ollama serve`
-
-### Command Line
-
-**Validation fails**
-```bash
-python scripts/utils/validate_setup.py
-# Check the detailed error messages and follow the instructions
-```
-
-### Ollama connection error
-```
-✗ Cannot connect to Ollama (http://localhost:11434)
-```
-**Solution**: 
-- Make sure Ollama is installed and running: `ollama serve`
-- Check it's accessible: `curl http://localhost:11434/api/tags`
-
-### Qwen model not found
-```
-ollama pull qwen2.5:3b
-```
-
-### Out of memory errors
-- Reduce `retrieval.top_k` in settings.yaml (use top-3 instead of top-5)
-- Use smaller embedding model or batch processing
-- Restart Ollama and frontend
-
-### Slow response times
-- Normal for small LLMs like Llama 3.2:1b (1-2 seconds on laptop GPU)
-- For faster inference, ensure GPU acceleration is enabled in Ollama: `ollama pull llama3.2:1b`
-- Or switch to faster model: `ollama pull tinyllama`
-
-## 📖 MITRE ATT&CK Mapping
-
-Common mappings used:
-
-| Event ID | Technique | Description |
-|----------|-----------|-------------|
-| 4663 | T1003 | OS Credential Dumping (LSASS) |
-| 4648 | T1550 | Use of Alternate Authentication Material |
-| 1 | T1059 | Command and Scripting Interpreter |
-| 5145 | T1570 | Lateral Tool Transfer (SMB Share) |
-
-See [src/investigation/mitre_mapper.py](src/investigation/mitre_mapper.py) for complete mapping.
-
-## 📝 API Reference
-
-### Configuration
-```python
-from src.config import get_config
-
-# Get entire configuration
-config = get_config()
-
-# Get specific value
-top_k = get_config("retrieval.top_k")  # Returns 5
-```
-
-### Logging
-```python
-from src.utils.logger import get_logger
-
-logger = get_logger(__name__)
-logger.info("Investigation started")
-logger.error("Failed to parse evidence")
-```
-
-### Evidence Parsing
-```python
-from src.parsers import EVTXParser, PCAPParser
-
-evtx_parser = EVTXParser()
-events = evtx_parser.parse_event_log("data/credential_access/CA_hashdump.evtx")
-
-pcap_parser = PCAPParser()
-packets = pcap_parser.parse_pcap("data/network_logs/UCAP172.31.69.15.pcap")
-```
-
-## 🔐 Security & Privacy
-
-- **No cloud connectivity**: All processing happens locally
-- **No data transmission**: Evidence stays on your system
-- **Offline LLM**: Uses **Llama 3.2:1b (llama3.2:1b)** locally via Ollama (no API calls)
-- **High Integrity Data**: 
-  - Automatic SID resolution (S-1-5-18 → SYSTEM)
-  - Rich Event interpretation (raw "Event 4663" → "Attempt to access LSASS for credential dumping")
-  - Replaces generic "Event 0" data with **Rich Narrative Documents** for 56%+ improved accuracy
-- **Consolidated Storage**: All forensic logs unified in `data/lateral_movement/` for consistent processing
-- **Privacy-First**: No telemetry, tracking, or external data transmission
-
-## 💡 Development & Features
-
-### Current Status
-- ✅ Evidence parsing (EVTX, PCAP) - Complete
-- ✅ SID resolution for usernames - Complete
-- ✅ Event interpretation (50+ Windows Event IDs) - Complete
-- ✅ Rich narrative document generation - Complete
-- ✅ Embedding generation and FAISS indexing - Complete
-- ✅ RAG pipeline with local LLM - Complete
-- ✅ Interactive CLI investigation - Complete
-- ✅ Web application with React frontend - Complete
-- ✅ RESTful API backend - Complete
-- ✅ Docker containerization - Complete
-- ✅ Unified file storage and consolidation - Complete
-
-### Future Enhancements
-- Advanced correlation analysis
-- Timeline visualization
-- Incident report generation
-- Custom embedding models
-- Multi-language support
-- Performance optimizations
-
-## 🤝 Contributing
-
-This is a hackathon project. Contributions welcome! Areas for improvement:
-
-- Additional evidence parsers (JSON logs, Syslog, etc.)
-- Performance optimizations
-- Extended MITRE ATT&CK mapping
-- Visualization dashboard
-- API server for remote access
-
-## 📄 License
-
-MIT License - See LICENSE file for details
-
-## 🙏 Acknowledgments
-
-- **MITRE ATT&CK**: Adversarial tactics and techniques framework
-- **Ollama**: Local LLM inference
-- **LlamaIndex**: RAG framework
-- **FAISS**: Vector similarity search by Meta
-
-## 📧 Support & Questions
-
-For issues or questions:
-1. Check the [Troubleshooting](#-troubleshooting) section
-2. Run `python scripts/utils/validate_setup.py` to diagnose
-3. Review configuration in [config/settings.yaml](config/settings.yaml)
+- **`listen tcp 127.0.0.1:11434: bind: Only one usage...`:** Ollama's background tray app is already running. Stop it with `Stop-Process -Name "ollama app","ollama" -Force -ErrorAction SilentlyContinue`, then run `ollama serve`.
+- **Ollama request timeout (`504`) / slow generation on 2 GB GPUs (e.g., MX550):** Run Ollama in CPU mode (`$env:CUDA_VISIBLE_DEVICES="-1"` before `ollama serve`) or try a smaller model (`$env:OLLAMA_MODEL="qwen2.5:1.5b-instruct"`).
+- **`Can't resolve 'tailwindcss'` in Next.js dev mode:** Ensure `turbopack.root` is set in `frontend/next.config.mjs` (already configured), clear `frontend/.next`, and restart `npm run dev`.
+- **Out-of-scope query returns no evidence:** Intentional — `min_similarity = 0.42` filters unrelated queries before calling Ollama.
+- **New/deleted `.evtx` files not appearing in answers:** Rebuild the vector DB via **Build Vector DB** on `/upload` or `python initialize_vectordb.py`.
+- **Duplicate artifact warnings:** Ensure the same `.evtx` file isn't uploaded into two different `data/` category folders.
 
 ---
 
-**Status**: ✅ Complete - Both CLI and Web Application Ready
-- Phase 1: Evidence Parsing ✅
-- Phase 2: Embedding Generation ✅
-- Phase 3: RAG Pipeline ✅
-- Phase 4: Investigation Interface (CLI) ✅
-- Phase 5: Web Application (React Frontend) ✅
-- Phase 6: REST API Backend ✅
+## 📄 License
 
-**Latest**: Docker containerization ready for production deployment
+MIT License — see LICENSE file for details.
