@@ -91,7 +91,7 @@ export function TimelineView({
             <CardTitle className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Forensic Timeline Summary</CardTitle>
           </div>
         </CardHeader>
-        <CardContent className="p-8 space-y-8">
+        <CardContent className="p-5 space-y-5">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
             <div className="space-y-2">
               <p className="text-[10px] text-muted-foreground uppercase font-bold tracking-widest">Date Range</p>
@@ -168,7 +168,7 @@ export function TimelineView({
                 return (
                   <div
                     key={idx}
-                    className="group flex flex-col md:flex-row gap-4 md:gap-8 p-8 hover:bg-secondary/20 transition-all duration-300"
+                    className="group flex flex-col md:flex-row gap-4 md:gap-6 p-4 hover:bg-secondary/20 transition-all duration-300"
                   >
                     {/* Time marker */}
                     <div className="flex md:flex-col items-baseline md:items-end flex-shrink-0 md:w-28 gap-2">
@@ -208,8 +208,8 @@ export function TimelineView({
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-2 gap-x-8 pt-2">
                         {event.user && event.user !== 'N/A' && event.user !== 'Unknown' && (
                           <div className="flex items-center gap-2">
-                            <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest w-16">Investigator</span>
-                            <span className="text-[10px] font-black text-foreground uppercase">{event.user}</span>
+                            <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest w-16">User</span>
+                            <span className="text-[10px] font-black text-foreground">{event.user}</span>
                           </div>
                         )}
                         {event.process_name && event.process_name !== 'N/A' && event.process_name !== 'Unknown' && (

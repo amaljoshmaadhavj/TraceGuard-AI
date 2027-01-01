@@ -59,6 +59,9 @@ EVENT_ID_MAPPING = {
     4719: SecurityCategory.DEFENSE_EVASION,    # System audit policy change
     1102: SecurityCategory.DEFENSE_EVASION,    # The audit log was cleared
     104: SecurityCategory.DEFENSE_EVASION,     # The system log was cleared
+    4: SecurityCategory.EXECUTION,             # Sysmon: Service state changed
+    4794: SecurityCategory.PERSISTENCE,        # DSRM password set attempt
+    5136: SecurityCategory.PERSISTENCE,        # Directory service object modified
 }
 
 # Event ID to Severity mapping
@@ -68,9 +71,12 @@ SEVERITY_MAPPING = {
     4648: SeverityLevel.HIGH,     # Explicit logon - lateral movement indicator
     5145: SeverityLevel.HIGH,     # Network share
     1: SeverityLevel.MEDIUM,      # Process creation - context dependent
+    4: SeverityLevel.INFO,        # Sysmon service state changed
     4688: SeverityLevel.MEDIUM,   # Process creation
     1102: SeverityLevel.HIGH,     # Audit log cleared - evidence destruction
     104: SeverityLevel.HIGH,      # System log cleared - evidence destruction
+    4794: SeverityLevel.HIGH,     # DSRM password set attempt
+    5136: SeverityLevel.HIGH,     # Directory service object modified
 }
 
 
@@ -144,22 +150,20 @@ def extract_text_from_event_xml(event_element: ET.Element) -> Dict[str, str]:
             if not data_elems:
                 data_elems = event_data.findall('Data')
             
+            sid_fallback = None
             for data_elem in data_elems:
                 name = data_elem.get('Name', '')
                 text = (data_elem.text or '').strip()
                 
-                if not text:
+                if not text or text == '-':
                     continue
                 
-                # Extract user information from various possible field names
-                if not data['User'] or data['User'] == 'Unknown':
-                    if any(x in name for x in ['UserName', 'User', 'TargetUserName', 'SubjectUserName']):
+                # Prefer explicit usernames over raw SIDs
+                if name in ('SubjectUserName', 'TargetUserName', 'UserName', 'User', 'AccountName'):
+                    if not data['User'] or data['User'] == 'Unknown' or data['User'].startswith('S-1-'):
                         data['User'] = text
-                
-                # Extract domain
-                domain = None
-                if any(x in name for x in ['DomainName', 'SubjectDomainName', 'TargetDomainName']):
-                    domain = text
+                elif 'Sid' in name and not sid_fallback and text.startswith('S-1-'):
+                    sid_fallback = text
                 
                 # Extract process name
                 if not data['ProcessName']:
@@ -182,6 +186,9 @@ def extract_text_from_event_xml(event_element: ET.Element) -> Dict[str, str]:
                     truncated = text[:200] if len(text) > 200 else text
                     description_parts.append(f"{name}: {truncated}")
             
+            if (not data['User'] or data['User'] == 'Unknown') and sid_fallback:
+                data['User'] = sid_fallback
+            
             # Create description from important fields
             if description_parts:
                 data['Description'] = '\n'.join(description_parts)
@@ -195,6 +202,26 @@ def extract_text_from_event_xml(event_element: ET.Element) -> Dict[str, str]:
                     for d in data_elems_fb
                     if (d.text or '').strip()
                 ])
+
+        # Also extract UserData fields (e.g., Event 1102 LogFileCleared)
+        user_data = event_element.find(f'.//{ns_uri}UserData')
+        if user_data is None:
+            user_data = event_element.find('.//UserData')
+        if user_data is not None:
+            ud_parts = []
+            for elem in user_data.iter():
+                tag = elem.tag.split('}')[-1]
+                text = (elem.text or '').strip()
+                if not text:
+                    continue
+                if tag in ('SubjectUserName', 'TargetUserName', 'UserName'):
+                    if not data['User'] or data['User'] == 'Unknown' or data['User'].startswith('S-1-'):
+                        data['User'] = text
+                elif tag == 'SubjectUserSid' and (not data['User'] or data['User'] == 'Unknown'):
+                    data['User'] = text
+                ud_parts.append(f"{tag}: {text[:120]}")
+            if ud_parts and not data['Description']:
+                data['Description'] = '\n'.join(ud_parts)
         
         # Ensure we have some description
         if not data['Description']:
@@ -211,28 +238,28 @@ def parse_timestamp(timestamp_str: Optional[str]) -> Optional[datetime]:
     """
     Parse Windows event timestamp string.
     
-    Args:
-        timestamp_str: Timestamp in format '2024-01-15T10:23:45.123Z'
-        
-    Returns:
-        datetime object (UTC) or None if parsing fails
+    Handles both 'T' and space separators, optional trailing 'Z' or offset,
+    and 7-digit Windows FILETIME fractional seconds (truncated to microseconds).
     """
     if not timestamp_str:
         return None
     
     try:
-        # Handle Sysmon/Windows format: 2024-01-15T10:23:45.123Z
-        if 'T' in timestamp_str:
-            if timestamp_str.endswith('Z'):
-                timestamp_str = timestamp_str[:-1]  # Remove Z
-            return datetime.fromisoformat(timestamp_str)
-        
-        # Fallback: Try common formats
-        for fmt in ['%Y-%m-%d %H:%M:%S', '%Y-%m-%dT%H:%M:%S']:
-            try:
-                return datetime.strptime(timestamp_str, fmt)
-            except ValueError:
-                continue
+        ts = timestamp_str.strip()
+        if ts.endswith('Z'):
+            ts = ts[:-1]
+        # Normalize 'T' separator to space
+        ts = ts.replace('T', ' ')
+        # Strip explicit UTC offset if present (keep naive UTC)
+        if '+' in ts:
+            ts = ts.split('+', 1)[0].strip()
+        # Truncate fractional seconds longer than 6 digits (Python microseconds limit)
+        if '.' in ts:
+            date_part, frac_part = ts.split('.', 1)
+            frac_digits = ''.join(ch for ch in frac_part if ch.isdigit())[:6]
+            ts = f"{date_part}.{frac_digits.ljust(6, '0')}" if frac_digits else date_part
+            return datetime.strptime(ts, '%Y-%m-%d %H:%M:%S.%f')
+        return datetime.strptime(ts, '%Y-%m-%d %H:%M:%S')
     except Exception as e:
         logger.debug(f"Error parsing timestamp '{timestamp_str}': {e}")
     
@@ -362,6 +389,12 @@ class EVTXParser:
                             'LOW': SeverityLevel.LOW,
                         }
                         severity = severity_map.get(interpretation['severity'], severity)
+                    # Fill category if unmapped
+                    if category == SecurityCategory.UNKNOWN and interpretation.get('category'):
+                        try:
+                            category = SecurityCategory(interpretation['category'].lower())
+                        except ValueError:
+                            pass
                 except Exception as e:
                     logger.debug(f"Failed to enrich event {event_id}: {e}")
             

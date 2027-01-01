@@ -359,17 +359,25 @@ Provide analysis suitable for incident response briefing (250-400 words)."""
             
             try:
                 # Try to extract from metadata first (structured data)
+                nested_meta = metadata.get('metadata', {}) if isinstance(metadata.get('metadata'), dict) else {}
+                severity_val = nested_meta.get('severity') or metadata.get('severity') or 'MEDIUM'
+                if isinstance(severity_val, dict):
+                    severity_val = severity_val.get('value', 'MEDIUM')
+                severity_str = str(severity_val).upper().replace('SEVERITYLEVEL.', '').replace('SEVERITY.', '')
+
                 event = {
                     'id': metadata.get('id') or f"event_{len(events)}",
                     'event_id': metadata.get('event_id') or self._extract_event_id(doc),
                     'timestamp': metadata.get('timestamp') or self._extract_timestamp(doc),
                     'category': metadata.get('category') or 'Unknown',
-                    'severity': metadata.get('metadata', {}).get('severity', 'MEDIUM'),
-                    'user': metadata.get('metadata', {}).get('user') or 'Unknown',
-                    'computer': metadata.get('metadata', {}).get('computer') or 'Unknown',
+                    'severity': severity_str,
+                    'user': nested_meta.get('user') or metadata.get('user') or 'Unknown',
+                    'source_system': nested_meta.get('computer') or metadata.get('computer') or 'Unknown',
+                    'computer': nested_meta.get('computer') or metadata.get('computer') or 'Unknown',
                     'description': doc[:300] + '...' if len(doc) > 300 else doc,  # Truncate for display
                     'relevance': f"{similarity:.0%}",
                     'source': metadata.get('filename') or 'Unknown',
+                    'mitre_techniques': self._extract_mitre_techniques(doc),
                 }
                 
                 events.append(event)

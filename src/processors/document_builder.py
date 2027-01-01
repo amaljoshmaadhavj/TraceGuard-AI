@@ -43,10 +43,15 @@ class DocumentBuilder:
             104: 'T1562.002 - Impair Defenses: Disable Windows Event Logging',
             4719: 'T1562.002 - Impair Defenses: Disable Windows Event Logging',
         },
+        'persistence': {
+            4794: 'T1098 - Account Manipulation (DSRM Password Change)',
+            5136: 'T1098 - Account Manipulation (Directory Service Object Modified)',
+        },
     }
     
     # Event ID descriptions for forensic context
     EVENT_DESCRIPTIONS = {
+        4: 'Sysmon service state changed (started or stopped). Typically a benign service lifecycle event unless unexpectedly stopped to blind monitoring.',
         1102: 'Windows Security Log was cleared. This is a critical defense evasion indicator - the attacker or system administrator intentionally deleted audit logs to remove evidence of malicious activity.',
         104: 'RDP Client TimeZone Bias event. Event 104 from the RDP core indicates timezone synchronization. This is typically a normal system event but may indicate RDP session establishment if combined with logon events.',
         3: 'Process creation event. Indicates that a new process was started on the system. Review process name, parent process, and command line arguments to determine if execution was authorized.',
@@ -57,6 +62,8 @@ class DocumentBuilder:
         4664: 'Second file/object access event. Sequential object access may indicate systematic data harvesting or reconnaissance of system resources.',
         4665: 'Third file/object access event. Pattern of multiple file accesses suggests deliberate enumeration or exfiltration of sensitive data.',
         4719: 'System audit policy was modified. This indicates an attempt to alter Windows security policies, potentially to disable logging of specific event types.',
+        4794: 'An attempt was made to set the Directory Services Restore Mode (DSRM) administrator password on a Domain Controller. High-severity persistence/credential manipulation indicator (T1098).',
+        5136: 'An Active Directory object was modified. Review the modified attribute and subject account for potential privilege escalation, ACL abuse, or persistence (T1098).',
         4624: 'Successful logon detected. This event indicates a user successfully authenticated to the system. Check logon type (2=Interactive, 3=Network, 10=RemoteInteractive) for context.',
         4625: 'Failed logon attempt detected. Multiple failed logons may indicate brute force attack or credential stuffing.',
         4656: 'Handle to an object requested. This event indicates access to sensitive system objects and may precede credential extraction.',

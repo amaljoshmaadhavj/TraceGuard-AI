@@ -113,16 +113,32 @@ async def submit_query(request: dict):
             # Parse into structured events
             events = analyzer_instance.pipeline._parse_evidence_to_events(evidence)
             
-            # Get LLM summary with timeout handling
+            # Get LLM summary with strict fact-grounding and low temperature
             summary = "Timeline analysis complete."
             try:
-                context = analyzer_instance.pipeline._format_evidence_context(evidence)
-                summary_prompt = f"""You are a cybersecurity forensic analyst. Based on these timeline events, provide a brief chronological summary of the incident:
+                structured_lines = []
+                for idx, ev in enumerate(events, 1):
+                    structured_lines.append(
+                        f"{idx}. Time={ev.get('timestamp', 'N/A')} | EventID={ev.get('event_id', 'N/A')} | "
+                        f"Host={ev.get('source_system', 'Unknown')} | User={ev.get('user', 'Unknown')} | "
+                        f"Category={ev.get('category', 'Unknown')} | Severity={ev.get('severity', 'UNKNOWN')} | "
+                        f"Details={ev.get('description', '')[:180].replace(chr(10), ' ')}"
+                    )
+                structured_context = "\n".join(structured_lines)
 
-{context}
+                summary_prompt = f"""You are a cybersecurity forensic analyst. Summarize ONLY the exact facts listed below in chronological order.
 
-Provide a 2-3 sentence summary of the attack sequence and key findings."""
-                summary = analyzer_instance.pipeline.llm_client.generate(summary_prompt, temperature=0.7)
+STRICT RULES:
+- Copy exact EventID, Host, User, Timestamp, and Severity values verbatim. Do NOT change severity levels or swap hostnames between events.
+- Start with item #1 (the earliest event listed). Mention all listed events briefly.
+- Do NOT speculate about attacker intent, "sophisticated attacks", or unstated outcomes.
+- Write 3-4 concise factual sentences.
+
+CHRONOLOGICAL EVENTS:
+{structured_context}
+
+FACTUAL SUMMARY:"""
+                summary = analyzer_instance.pipeline.llm_client.generate(summary_prompt, temperature=0.1)
                 
                 # Check if response is an error message (LLM client returns error strings instead of raising)
                 if summary.startswith("Error:"):
