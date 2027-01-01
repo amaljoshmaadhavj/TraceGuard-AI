@@ -8,8 +8,13 @@ import json
 from pathlib import Path
 from datetime import datetime
 
-# Add src to path
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), 'src'))
+# Ensure project root and src are on path
+PROJECT_ROOT = os.path.dirname(os.path.abspath(__file__))
+if PROJECT_ROOT not in sys.path:
+    sys.path.insert(0, PROJECT_ROOT)
+SRC_DIR = os.path.join(PROJECT_ROOT, 'src')
+if SRC_DIR not in sys.path:
+    sys.path.insert(0, SRC_DIR)
 
 from parsers.evtx_parser import EVTXParser
 from embeddings.embedding_service import EmbeddingService
@@ -91,13 +96,20 @@ def _build_evidence_catalog(all_documents: list) -> dict:
     }
 
 
-def initialize_vectordb():
+def initialize_vectordb(base_dir: str = None, progress_callback=None):
     """Initialize FAISS vector database from EVTX files."""
-    
-    vectordb_dir = "./vectordb"
-    data_dir = "./data"
-    data_parsed_dir = "./data_parsed"
-    embeddings_dir = "./embeddings"
+    def report(stage: int, status: str, progress: int, message: str):
+        if progress_callback:
+            try:
+                progress_callback(stage, status, progress, message)
+            except Exception:
+                pass
+
+    root_dir = os.path.abspath(base_dir) if base_dir else PROJECT_ROOT
+    vectordb_dir = os.path.join(root_dir, "vectordb")
+    data_dir = os.path.join(root_dir, "data")
+    data_parsed_dir = os.path.join(root_dir, "data_parsed")
+    embeddings_dir = os.path.join(root_dir, "embeddings")
     
     # Create directories
     os.makedirs(vectordb_dir, exist_ok=True)
@@ -105,6 +117,7 @@ def initialize_vectordb():
     os.makedirs(embeddings_dir, exist_ok=True)
     
     logger.info("🔍 Scanning for evidence files...")
+    report(1, "processing", 10, "Scanning evidence files...")
     
     # Collect all EVTX files
     all_documents = []
@@ -187,9 +200,11 @@ def initialize_vectordb():
     
     if not all_documents:
         logger.error("❌ No documents found to index!")
+        report(1, "error", 0, "No valid EVTX events found to index.")
         return False
     
     logger.info(f"\n📚 Indexing {len(all_documents)} documents ({event_count} events)...")
+    report(2, "processing", 45, f"Parsed {len(all_documents)} events from {file_count} file(s). Loading embedding model...")
     
     # Initialize embedding service
     logger.info("Loading embedding model...")
@@ -239,11 +254,13 @@ def initialize_vectordb():
         
         # Generate embeddings for all documents at once
         logger.info(f"Generating embeddings for {len(document_texts)} documents...")
+        report(2, "processing", 55, f"Generating embeddings for {len(document_texts)} events...")
         embeddings_array = embedding_service.embed_documents(document_texts, batch_size=32)
         
         # Save embeddings cache
         embeddings_path = os.path.join(embeddings_dir, "embeddings.npy")
         logger.info(f"Caching embeddings to {embeddings_path}...")
+        report(3, "processing", 75, "Caching embeddings and building FAISS index...")
         embedding_service.save_embeddings(embeddings_array, embeddings_path)
         
         logger.info(f"Adding {len(document_texts)} embeddings to FAISS...")
@@ -256,6 +273,7 @@ def initialize_vectordb():
         
         # Save FAISS index to disk
         logger.info(f"Saving FAISS index to {vectordb_dir}...")
+        report(3, "processing", 88, "Saving FAISS index and evidence catalog...")
         faiss_store.save(vectordb_dir)
         
         # Build and save evidence catalog to data_parsed
@@ -266,6 +284,7 @@ def initialize_vectordb():
         with open(catalog_path, 'w') as f:
             json.dump(evidence_catalog, f, indent=2, default=str)
         logger.info(f"Saved evidence catalog to {catalog_path}")
+        report(3, "complete", 100, f"Indexed {len(document_texts)} events from {file_count} file(s). Vector DB ready.")
         
         logger.info(f"\n✅ Vector database pipeline initialized successfully!")
         logger.info(f"  📁 Data Pipeline Flow:")

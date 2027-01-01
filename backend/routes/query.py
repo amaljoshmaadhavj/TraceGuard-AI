@@ -36,6 +36,15 @@ def _record_history(query_text: str, is_timeline: bool, confidence: float, respo
         del query_history[MAX_HISTORY_ITEMS:]
 
 
+def reset_analyzer(clear_history: bool = False):
+    """Reset the cached InvestigationAnalyzer so the next query reloads vectordb."""
+    global analyzer
+    analyzer = None
+    if clear_history:
+        query_history.clear()
+    logger.info("InvestigationAnalyzer cache cleared")
+
+
 def get_analyzer():
     """Get or create analyzer instance"""
     global analyzer

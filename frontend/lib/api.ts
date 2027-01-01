@@ -90,12 +90,23 @@ export const api = {
   // Processing
   processing: {
     status: async () => {
-      const response = await fetch(`${API_BASE_URL}/api/processing/status`);
+      const response = await fetch(`${API_BASE_URL}/api/processing/status`, { cache: "no-store" });
+      return response.json();
+    },
+
+    run: async () => {
+      const response = await fetch(`${API_BASE_URL}/api/processing/run`, {
+        method: "POST",
+      });
+      if (!response.ok) {
+        const err = await response.json().catch(() => ({}));
+        throw new Error(err.detail || "Failed to start processing");
+      }
       return response.json();
     },
 
     logs: async () => {
-      const response = await fetch(`${API_BASE_URL}/api/processing/logs`);
+      const response = await fetch(`${API_BASE_URL}/api/processing/logs`, { cache: "no-store" });
       return response.json();
     },
   },

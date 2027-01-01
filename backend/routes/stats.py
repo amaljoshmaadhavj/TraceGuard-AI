@@ -40,11 +40,19 @@ TECH_NAMES = {
 }
 
 
+def clear_catalog_cache():
+    """Clear the cached catalog summaries."""
+    _catalog_cache["mtime"] = None
+    _catalog_cache["stats"] = None
+    _catalog_cache["timeline"] = None
+
+
 def _load_catalog_summaries():
     """Load and cache summarized stats and timeline from evidence_catalog.json."""
     catalog_path = DATA_PARSED_DIR / "evidence_catalog.json"
 
     if not catalog_path.exists():
+        clear_catalog_cache()
         logger.warning("Evidence catalog not found. Run initialize_vectordb.py first.")
         empty_stats = {
             "total_events": 0,

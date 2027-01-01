@@ -40,6 +40,7 @@ backend/.env.local
 vectordb/
 embeddings/
 data_parsed/
+backup_before_reset/
 logs/
 *.log
 *.pid

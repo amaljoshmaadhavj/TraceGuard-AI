@@ -1,11 +1,13 @@
 'use client'
 
-import { useState, useRef } from 'react'
+import { useState, useRef, useEffect, useCallback } from 'react'
+import Link from 'next/link'
 import { AppLayout } from '@/components/layout/app-layout'
 import { PageHeader } from '@/components/common/page-header'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Upload, CheckCircle2, AlertCircle, FileIcon, FileText, Info } from 'lucide-react'
+import { Upload, CheckCircle2, AlertCircle, FileText, Info, Database, Loader2, ArrowRight } from 'lucide-react'
+import { Progress } from '@/components/ui/progress'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -21,6 +23,18 @@ interface UploadedFile {
   file: File
 }
 
+interface ProcessingStatus {
+  is_running: boolean
+  status: string
+  stage: number
+  stage_name: string
+  progress: number
+  message: string
+  error?: string | null
+  file_count: number
+  vectordb_ready: boolean
+}
+
 export default function UploadPage() {
   const [files, setFiles] = useState<UploadedFile[]>([])
   const [dragActive, setDragActive] = useState(false)
@@ -29,7 +43,48 @@ export default function UploadPage() {
   const [uploading, setUploading] = useState(false)
   const [uploadError, setUploadError] = useState<string | null>(null)
   const [uploadSuccess, setUploadSuccess] = useState(false)
+  const [pipelineStatus, setPipelineStatus] = useState<ProcessingStatus | null>(null)
+  const [startingPipeline, setStartingPipeline] = useState(false)
+  const [pipelineError, setPipelineError] = useState<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
+
+  const fetchPipelineStatus = useCallback(async () => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/processing/status`, { cache: 'no-store' })
+      if (!res.ok) return
+      const data: ProcessingStatus = await res.json()
+      setPipelineStatus(data)
+    } catch {
+      // Ignore transient network errors while polling
+    }
+  }, [])
+
+  useEffect(() => {
+    fetchPipelineStatus()
+  }, [fetchPipelineStatus])
+
+  useEffect(() => {
+    if (!pipelineStatus?.is_running && pipelineStatus?.status !== 'processing') return
+    const timer = setInterval(fetchPipelineStatus, 1500)
+    return () => clearInterval(timer)
+  }, [pipelineStatus?.is_running, pipelineStatus?.status, fetchPipelineStatus])
+
+  const handleBuildVectorDb = async () => {
+    setStartingPipeline(true)
+    setPipelineError(null)
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/processing/run`, { method: 'POST' })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        throw new Error(data.detail || 'Failed to start vector DB build')
+      }
+      await fetchPipelineStatus()
+    } catch (err) {
+      setPipelineError(err instanceof Error ? err.message : 'Failed to start pipeline')
+    } finally {
+      setStartingPipeline(false)
+    }
+  }
 
   const handleDrag = (e: React.DragEvent) => {
     e.preventDefault()
@@ -115,6 +170,7 @@ export default function UploadPage() {
       setUploadSuccess(true)
       setFiles([])
       setNotes('')
+      await fetchPipelineStatus()
       
       setTimeout(() => {
         setUploadSuccess(false)
@@ -265,9 +321,11 @@ export default function UploadPage() {
                 )}
 
                 {uploadSuccess && (
-                  <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 dark:bg-emerald-950/20 dark:border-emerald-900/30 flex gap-3">
-                    <CheckCircle2 className="w-5 h-5 text-emerald-600 flex-shrink-0" />
-                    <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400">Artifacts successfully ingested. Analyzing streams now.</p>
+                  <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 dark:bg-emerald-950/20 dark:border-emerald-900/30 flex gap-2.5">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0 mt-0.5" />
+                    <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                      Files uploaded. Click &quot;Build Vector DB&quot; below to parse, embed, and index them.
+                    </p>
                   </div>
                 )}
 
@@ -278,10 +336,10 @@ export default function UploadPage() {
                 >
                   {uploading ? (
                     <span className="flex items-center gap-2">
-                      <div className="w-4 h-4 rounded-full border-2 border-primary-foreground/30 border-t-primary-foreground animate-spin" />
-                      Ingesting...
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      Uploading...
                     </span>
-                  ) : 'Initialize Analysis'}
+                  ) : 'Upload Evidence'}
                 </Button>
 
                 <Button
@@ -294,6 +352,70 @@ export default function UploadPage() {
                 >
                   Clear Queue
                 </Button>
+              </CardContent>
+            </Card>
+
+            <Card className="card-professional overflow-hidden py-0 gap-0">
+              <CardHeader className="bg-secondary/30 border-b border-border/50 py-3">
+                <CardTitle className="text-xs font-bold tracking-tight flex items-center gap-2">
+                  <Database className="w-3.5 h-3.5 text-primary" />
+                  Parse, Embed &amp; Index
+                </CardTitle>
+                <CardDescription className="text-[11px]">
+                  {pipelineStatus ? `${pipelineStatus.file_count} file(s) staged in data/` : 'Checking pipeline status...'}
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="p-4 space-y-3">
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                    <span>{pipelineStatus?.stage_name || 'Pending'}</span>
+                    <span>{pipelineStatus?.progress ?? 0}%</span>
+                  </div>
+                  <Progress value={pipelineStatus?.progress ?? 0} className="h-2" />
+                </div>
+
+                <p className="text-[11px] text-muted-foreground leading-relaxed">
+                  {pipelineStatus?.message || 'Upload .evtx files first, then build the vector database.'}
+                </p>
+
+                {(pipelineError || pipelineStatus?.error) && (
+                  <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 dark:bg-rose-950/20 dark:border-rose-900/30 flex gap-2">
+                    <AlertCircle className="w-3.5 h-3.5 text-rose-600 shrink-0 mt-0.5" />
+                    <p className="text-[11px] text-rose-700 dark:text-rose-400">{pipelineError || pipelineStatus?.error}</p>
+                  </div>
+                )}
+
+                <Button
+                  className="w-full h-9 text-xs font-bold"
+                  variant={pipelineStatus?.vectordb_ready ? 'outline' : 'default'}
+                  disabled={
+                    startingPipeline ||
+                    pipelineStatus?.is_running ||
+                    !pipelineStatus ||
+                    pipelineStatus.file_count === 0
+                  }
+                  onClick={handleBuildVectorDb}
+                >
+                  {startingPipeline || pipelineStatus?.is_running ? (
+                    <span className="flex items-center gap-2">
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      Building Index...
+                    </span>
+                  ) : pipelineStatus?.vectordb_ready ? (
+                    'Rebuild Vector DB'
+                  ) : (
+                    'Build Vector DB'
+                  )}
+                </Button>
+
+                {pipelineStatus?.vectordb_ready && !pipelineStatus?.is_running && (
+                  <Link href="/investigation" className="block">
+                    <Button variant="secondary" className="w-full h-8 text-xs font-semibold gap-1.5">
+                      Go to Analysis Lab
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </Button>
+                  </Link>
+                )}
               </CardContent>
             </Card>
 
