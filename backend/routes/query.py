@@ -95,9 +95,10 @@ async def submit_query(request: dict):
             # Guarded retrieval (out-of-domain, hybrid search, similarity threshold, entity check)
             if not analyzer_instance.pipeline.retriever or not analyzer_instance.pipeline.retriever.is_ready():
                 raise HTTPException(status_code=503, detail="Vector database not ready")
-            
+
+            normalized_query = analyzer_instance._normalize_query(query_text)
             evidence, abstention_reason, abstention_msg = analyzer_instance.pipeline.retrieve_with_guardrails(
-                query_text,
+                normalized_query,
                 top_k=top_k,
             )
             
@@ -122,8 +123,10 @@ async def submit_query(request: dict):
             # Parse into structured events
             events = analyzer_instance.pipeline._parse_evidence_to_events(evidence)
             
-            # Get LLM summary with strict fact-grounding and low temperature
-            from src.rag.guardrails import verify_response_grounding
+            # Get LLM summary with system-level grounding rules and low temperature
+            from src.rag.guardrails import verify_response_grounding, is_llm_abstention, ABSTENTION_MESSAGES
+            known_users = getattr(analyzer_instance.pipeline.retriever, "known_users", set())
+            known_hosts = getattr(analyzer_instance.pipeline.retriever, "known_hosts", set())
             summary = "Timeline analysis complete."
             grounding_warnings = []
             grounded = True
@@ -139,29 +142,33 @@ async def submit_query(request: dict):
                     )
                 structured_context = "\n".join(structured_lines)
 
-                summary_prompt = f"""You are a cybersecurity forensic analyst. Summarize ONLY the exact facts listed below in chronological order.
-
-STRICT RULES:
-- Copy exact EventID, Host, User, Timestamp, and Severity values verbatim. Do NOT change severity levels or swap hostnames between events.
-- Start with item #1 (the earliest event listed). Mention all listed events briefly.
-- Do NOT speculate about attacker intent, "sophisticated attacks", "stolen credentials", or unstated outcomes.
-- Write 3-4 concise factual sentences.
+                system_prompt = analyzer_instance.pipeline._build_system_prompt()
+                summary_prompt = f"""Summarize ONLY the exact chronological events below in 3-4 factual sentences.
+Start with item #1 (earliest event) and mention all listed events briefly.
+Copy exact EventID, Host, User, Timestamp, and Severity verbatim.
 
 CHRONOLOGICAL EVENTS:
 {structured_context}
 
 FACTUAL SUMMARY:"""
-                summary = analyzer_instance.pipeline.llm_client.generate(summary_prompt, temperature=0.1)
+                summary = analyzer_instance.pipeline.llm_client.generate(
+                    summary_prompt,
+                    temperature=0.1,
+                    system=system_prompt,
+                )
                 
-                # Check if response is an error message (LLM client returns error strings instead of raising)
                 if summary.startswith("Error:"):
                     logger.warning(f"LLM returned error: {summary}")
                     raise Exception(summary)
 
-                grounding = verify_response_grounding(summary, evidence)
-                grounded = grounding.grounded
-                grounding_score = grounding.grounding_score
-                grounding_warnings = grounding.warnings
+                if is_llm_abstention(summary):
+                    summary = ABSTENTION_MESSAGES["insufficient_evidence"]
+                    grounding_warnings = []
+                else:
+                    grounding = verify_response_grounding(summary, evidence, known_users, known_hosts)
+                    grounded = grounding.grounded
+                    grounding_score = grounding.grounding_score
+                    grounding_warnings = grounding.warnings
             except Exception as e:
                 logger.warning(f"LLM request failed ({type(e).__name__}), using fallback summary: {e}")
                 if events:
@@ -217,8 +224,8 @@ FACTUAL SUMMARY:"""
                 "response_time": response_time
             }
         else:
-            # Regular query
-            result = analyzer_instance.analyze(query_text)
+            # Regular query (forward top_k cleanly)
+            result = analyzer_instance.analyze(query_text, top_k=top_k)
             
             response_time = time.time() - start_time
             techniques = result.techniques if result.techniques else []

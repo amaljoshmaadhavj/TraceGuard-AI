@@ -81,6 +81,7 @@ NON_ENTITY_CAP_WORDS: Set[str] = {
 # Speculative phrases commonly hallucinated by small local LLMs when absent from evidence
 SPECULATIVE_PHRASES = [
     "stolen credentials",
+    "unknown credentials",
     "nation-state",
     "apt group",
     "sophisticated attack",
@@ -90,6 +91,7 @@ SPECULATIVE_PHRASES = [
     "successfully exfiltrated",
     "zero-day",
     "backdoor installed",
+    "lateral movement completed",
 ]
 
 # Standard abstention messages
@@ -154,6 +156,8 @@ def extract_query_entities(
     known_hosts: Optional[Set[str]] = None,
 ) -> QueryEntities:
     """Extract explicit Event IDs, MITRE IDs, dates, hostnames, and proper nouns."""
+    # Ignore any synthetic "[context: ...]" acronym-expansion suffix added during query normalization
+    query = re.sub(r"\s*\[context:[^\]]*\]", "", query or "").strip()
     entities = QueryEntities()
     known_users_lower = {u.lower(): u for u in (known_users or set()) if u and u.lower() not in ("unknown", "n/a")}
     known_hosts_lower = {h.lower(): h for h in (known_hosts or set()) if h and h.lower() not in ("unknown", "n/a")}
@@ -184,6 +188,14 @@ def extract_query_entities(
             continue
         # Ignore decimal numbers like 3.10 or 1.5
         if re.fullmatch(r"\d+(?:\.\d+)+", tok):
+            continue
+        if tok not in entities.hostnames:
+            entities.hostnames.append(tok)
+
+    # Explicit hostnames after keywords like "host FAKEPC" or "computer SRV-01" (even without dots)
+    for m in re.finditer(r"\b(?:host|hostname|computer|machine|server)\s+([A-Za-z][A-Za-z0-9\-_]{2,})\b", query, re.I):
+        tok = m.group(1)
+        if tok.lower() in FORENSIC_DOMAIN_TERMS or tok.lower() in ("name", "names", "info", "details", "logs", "events", "is", "are", "was", "were", "that", "this", "with", "from", "had", "has", "have", "show", "list", "all", "any", "the"):
             continue
         if tok not in entities.hostnames:
             entities.hostnames.append(tok)
@@ -292,22 +304,26 @@ def _doc_matches_event_id(item: Dict, eid: int) -> bool:
     return bool(re.search(rf"\bEvent\s+{eid}\b", doc, re.I))
 
 
-def _doc_matches_text(item: Dict, needle: str) -> bool:
+def _doc_matches_text(item: Dict, needle: str, whole_word: bool = False) -> bool:
     needle_low = needle.lower()
-    if needle_low in (item.get("document", "") or "").lower():
-        return True
+    haystacks = [item.get("document", "") or ""]
     meta = item.get("metadata", {}) or {}
     for key in ("computer", "user", "filename", "source", "timestamp", "category"):
         val = meta.get(key)
-        if val and needle_low in str(val).lower():
-            return True
+        if val:
+            haystacks.append(str(val))
     nested = meta.get("metadata")
     if isinstance(nested, dict):
         for key in ("computer", "user", "timestamp", "process_name"):
             val = nested.get(key)
-            if val and needle_low in str(val).lower():
-                return True
-    return False
+            if val:
+                haystacks.append(str(val))
+
+    if whole_word:
+        pattern = re.compile(rf"(?<![a-z0-9_]){re.escape(needle_low)}(?![a-z0-9_])", re.I)
+        return any(pattern.search(h) for h in haystacks)
+
+    return any(needle_low in h.lower() for h in haystacks)
 
 
 def filter_context_relevance(
@@ -428,38 +444,65 @@ def is_llm_abstention(response: str) -> bool:
     return any(p in low for p in phrases) and len(response) < 280
 
 
-def verify_response_grounding(response: str, evidence: List[Dict]) -> GroundingResult:
+def verify_response_grounding(
+    response: str,
+    evidence: List[Dict],
+    known_users: Optional[Set[str]] = None,
+    known_hosts: Optional[Set[str]] = None,
+) -> GroundingResult:
     """
     Post-generation hallucination check.
 
-    Verifies that Event IDs, MITRE IDs, and YYYY-MM-DD dates cited in the LLM output
-    actually exist in the retrieved evidence, and flags common speculative claims.
+    Verifies that Event IDs, MITRE IDs, YYYY-MM-DD dates, severities, and
+    known hosts/users cited in the LLM output actually exist in the retrieved
+    evidence, and flags common speculative claims.
     """
     if not response or not evidence:
         return GroundingResult(grounded=False, grounding_score=0.0, warnings=["No evidence to ground response."])
 
-    # Build ground-truth corpus from retrieved evidence
     evidence_blob = "\n".join(item.get("document", "") for item in evidence)
     evidence_blob_lower = evidence_blob.lower()
 
     allowed_event_ids: Set[str] = set()
     allowed_dates: Set[str] = set(re.findall(r"\b\d{4}-\d{2}-\d{2}\b", evidence_blob))
     allowed_mitre: Set[str] = {m.upper() for m in re.findall(r"\bT\d{4}(?:\.\d{3})?\b", evidence_blob, re.I)}
+    allowed_severities: Set[str] = set()
+    allowed_users_lower: Set[str] = set()
+    allowed_hosts_lower: Set[str] = set()
 
     for item in evidence:
         meta = item.get("metadata", {}) or {}
-        if meta.get("event_id") is not None:
-            allowed_event_ids.add(str(meta["event_id"]))
-        ts = str(meta.get("timestamp") or "")
+        nested = meta.get("metadata") if isinstance(meta.get("metadata"), dict) else {}
+        eid = meta.get("event_id") if meta.get("event_id") is not None else nested.get("event_id")
+        if eid is not None:
+            allowed_event_ids.add(str(eid))
+        ts = str(meta.get("timestamp") or nested.get("timestamp") or "")
         for d in re.findall(r"\b\d{4}-\d{2}-\d{2}\b", ts):
             allowed_dates.add(d)
+        sev = nested.get("severity") or meta.get("severity")
+        if sev:
+            allowed_severities.add(str(sev).upper().replace("SEVERITYLEVEL.", "").replace("SEVERITY.", ""))
+        usr = nested.get("user") or meta.get("user")
+        if usr and str(usr).lower() not in ("unknown", "n/a", "-"):
+            allowed_users_lower.add(str(usr).lower())
+        hst = nested.get("computer") or meta.get("computer")
+        if hst and str(hst).lower() not in ("unknown", "n/a", "-"):
+            allowed_hosts_lower.add(str(hst).lower())
+            allowed_hosts_lower.add(str(hst).lower().split(".")[0])
+
     for eid in re.findall(r"\bEvent\s+(\d{1,5})\b", evidence_blob, re.I):
         allowed_event_ids.add(eid)
+    for sev_match in re.findall(r"SEVERITY:\s*(CRITICAL|HIGH|MEDIUM|LOW|INFO)\b", evidence_blob, re.I):
+        allowed_severities.add(sev_match.upper())
 
     # Extract claims from response
     cited_event_ids = set(re.findall(r"\b(?:Event|EVT)[-\s:#]*(\d{1,5})\b", response, re.I))
     cited_dates = set(re.findall(r"\b\d{4}-\d{2}-\d{2}\b", response))
     cited_mitre = {m.upper() for m in re.findall(r"\bT\d{4}(?:\.\d{3})?\b", response, re.I)}
+    cited_severities = {
+        s.upper()
+        for s in re.findall(r"\bseverity(?:\s+level)?(?:\s+(?:is|was|of|:))?\s+(CRITICAL|HIGH|MEDIUM|LOW|INFO)\b", response, re.I)
+    }
 
     warnings: List[str] = []
     checks_total = 0
@@ -479,12 +522,40 @@ def verify_response_grounding(response: str, evidence: List[Dict]) -> GroundingR
 
     for tid in sorted(cited_mitre):
         checks_total += 1
-        # Allow base technique match (e.g., T1562 if T1562.002 is present)
         if tid not in allowed_mitre and not any(a.startswith(tid + ".") for a in allowed_mitre):
             checks_failed += 1
             warnings.append(f"Cited MITRE ID `{tid}` is not explicitly mapped in the retrieved evidence.")
 
+    for sev in sorted(cited_severities):
+        checks_total += 1
+        if allowed_severities and sev not in allowed_severities:
+            checks_failed += 1
+            warnings.append(f"Cited severity `{sev}` does not match any retrieved event ({', '.join(sorted(allowed_severities))}).")
+
+    # Cross-check known corpus hosts/users cited in response against retrieved subset
     resp_lower = response.lower()
+    if known_hosts:
+        for host in sorted(known_hosts):
+            h_low = host.lower()
+            if h_low in ("unknown", "n/a", "-"):
+                continue
+            if h_low in resp_lower:
+                checks_total += 1
+                if h_low not in allowed_hosts_lower and h_low not in evidence_blob_lower:
+                    checks_failed += 1
+                    warnings.append(f"Cited host `{host}` is not in the retrieved evidence.")
+
+    if known_users:
+        for user in sorted(known_users):
+            u_low = user.lower()
+            if u_low in ("unknown", "n/a", "-", "system", "admin", "administrator") or len(u_low) < 3:
+                continue
+            if re.search(rf"(?<![a-z0-9_]){re.escape(u_low)}(?![a-z0-9_])", resp_lower):
+                checks_total += 1
+                if u_low not in allowed_users_lower and not re.search(rf"(?<![a-z0-9_]){re.escape(u_low)}(?![a-z0-9_])", evidence_blob_lower):
+                    checks_failed += 1
+                    warnings.append(f"Cited user `{user}` is not in the retrieved evidence.")
+
     for phrase in SPECULATIVE_PHRASES:
         if phrase in resp_lower and phrase not in evidence_blob_lower:
             checks_total += 1

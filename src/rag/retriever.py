@@ -106,24 +106,33 @@ class Retriever:
             query_embedding = self.embedding_service.embed_query(query)
             dense_results = self.faiss_store.search(query_embedding, top_k=pool_k)
 
-            # Track best similarity per document index/id using doc text + metadata id
+            # Track best similarity per unique document content (deduplicates identical events)
+            dense_scores_by_key: Dict[str, float] = {}
             candidates: Dict[str, Dict] = {}
 
             def _item_key(doc: str, meta: Dict) -> str:
-                if isinstance(meta, dict) and meta.get("id") is not None:
-                    return str(meta["id"])
-                return doc[:160]
+                if isinstance(meta, dict):
+                    eid = meta.get("event_id")
+                    ts = meta.get("timestamp")
+                    host = meta.get("computer")
+                    if eid is not None and ts:
+                        return f"{eid}|{ts}|{host or ''}"
+                    if meta.get("id") is not None:
+                        return str(meta["id"])
+                return doc[:180]
 
             for doc, similarity, metadata in dense_results:
                 sim = float(similarity)
-                item = {
-                    "document": doc,
-                    "similarity": sim,
-                    "metadata": metadata,
-                    "exact_match": False,
-                }
-                if sim >= min_similarity:
-                    candidates[_item_key(doc, metadata)] = item
+                key = _item_key(doc, metadata)
+                if key not in dense_scores_by_key or sim > dense_scores_by_key[key]:
+                    dense_scores_by_key[key] = sim
+                if sim >= min_similarity and key not in candidates:
+                    candidates[key] = {
+                        "document": doc,
+                        "similarity": sim,
+                        "metadata": metadata,
+                        "exact_match": False,
+                    }
 
             # Exact-entity fallback/boost scan across full indexed store
             if has_explicit_entity:
@@ -136,23 +145,22 @@ class Retriever:
                         matches_all = False
                     if matches_all and entities.dates and not any(_doc_matches_text(item, d) for d in entities.dates):
                         matches_all = False
-                    if matches_all and entities.mitre_ids and not any(_doc_matches_text(item, tid) for tid in entities.mitre_ids):
+                    if matches_all and entities.mitre_ids and not any(_doc_matches_text(item, tid, whole_word=True) for tid in entities.mitre_ids):
                         matches_all = False
-                    if matches_all and entities.hostnames and not any(_doc_matches_text(item, h) for h in entities.hostnames):
+                    if matches_all and entities.hostnames and not any(_doc_matches_text(item, h, whole_word=True) for h in entities.hostnames):
                         matches_all = False
-                    if matches_all and entities.matched_corpus_users and not any(_doc_matches_text(item, u) for u in entities.matched_corpus_users):
+                    if matches_all and entities.matched_corpus_users and not any(_doc_matches_text(item, u, whole_word=True) for u in entities.matched_corpus_users):
                         matches_all = False
-                    if matches_all and entities.matched_corpus_hosts and not any(_doc_matches_text(item, h) for h in entities.matched_corpus_hosts):
+                    if matches_all and entities.matched_corpus_hosts and not any(_doc_matches_text(item, h, whole_word=True) for h in entities.matched_corpus_hosts):
                         matches_all = False
 
                     if matches_all:
                         key = _item_key(doc, meta)
                         if key in candidates:
                             candidates[key]["exact_match"] = True
-                            candidates[key]["similarity"] = max(candidates[key]["similarity"], 0.65)
                         else:
-                            # Verified exact entity match gets a baseline relevance score above threshold
-                            item["similarity"] = 0.65
+                            # Use actual dense similarity when available; modest baseline otherwise
+                            item["similarity"] = dense_scores_by_key.get(key, 0.5)
                             candidates[key] = item
 
             ranked = sorted(

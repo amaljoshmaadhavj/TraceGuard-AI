@@ -153,17 +153,32 @@ class RAGPipeline:
         # Format evidence for LLM context
         context = self._format_evidence_context(evidence)
         
-        # Build prompt for LLM
+        # Separate system rules from user prompt for stronger instruction adherence on small LLMs
+        system_prompt = self._build_system_prompt()
         prompt = self._build_investigation_prompt(query, context)
         
         # Generate response with low temperature for factual fidelity
         logger.info("Generating investigation response...")
-        response = self.llm_client.generate(prompt, temperature=0.1)
+        response = self.llm_client.generate(prompt, temperature=0.1, system=system_prompt)
+
+        if response.startswith("Error:"):
+            raise RuntimeError(response)
 
         if is_llm_abstention(response):
             return ABSTENTION_MESSAGES["insufficient_evidence"]
         
         return response
+
+    def _build_system_prompt(self) -> str:
+        """System-level grounding rules enforced across all LLM calls."""
+        return (
+            "You are a strict cybersecurity forensic analyst reviewing Windows Event Logs (.evtx). "
+            "Use ONLY facts explicitly present in the provided EVIDENCE. "
+            "Copy every Event ID, Timestamp, Host, User, Severity, and MITRE ID (T####) verbatim. "
+            "Do NOT invent facts, swap hosts/severities between events, or speculate about attacker intent "
+            "(never say 'stolen credentials', 'sophisticated attack', or 'nation-state' unless literally stated). "
+            "If the evidence does NOT answer the query, respond with EXACTLY: INSUFFICIENT_EVIDENCE"
+        )
     
     def _format_evidence_context(self, evidence: List[Dict]) -> str:
         """
@@ -206,70 +221,29 @@ class RAGPipeline:
         is_timeline_query = self._detect_timeline_query(query)
         
         if is_timeline_query:
-            prompt = f"""You are an expert cybersecurity forensic investigator analyzing Windows security events.
-
-**CRITICAL INSTRUCTIONS - DO NOT VIOLATE:**
-- ONLY use information explicitly present in the provided forensic evidence below.
-- Do NOT speculate, assume, invent, or extrapolate beyond what is shown.
-- Do NOT claim events indicate "attacks" unless explicitly described as attacks.
-- Do NOT estimate time durations (e.g., "3-4 minutes") unless timestamps prove it.
-- Do NOT describe "exploits" or "vulnerabilities" unless explicitly mentioned.
-- Do NOT fabricate usernames, processes, or technical details not in evidence.
-- If evidence is incomplete or unclear, explicitly state this limitation.
-- Focus ONLY on what the events ACTUALLY show, based on their descriptions.
-
-INVESTIGATOR QUERY:
-{query}
-
-RELEVANT FORENSIC EVIDENCE (ordered by relevance):
-{context}
-
-Based ONLY on the forensic evidence provided, construct a detailed TIMELINE ANALYSIS that:
-
-1. **Event Sequence** - List events in chronological order with:
-   - Event ID and exact timestamp
-   - Source system and user (as shown in evidence)
-   - What action occurred (based on event type description)
-   - Any relevant parameters or context visible in the evidence
-
-2. **Attack Phases** - Identify phases ONLY if clear evidence supports them:
-   - Do not assume phases not demonstrated in the evidence
-   - Map observed events to MITRE phases with evidence references
-
-3. **MITRE ATT&CK Techniques** - For each event with available mapping:
-   - Technique ID (T####) and official name from evidence
-   - Explicit evidence of how technique was observed
-   - Avoid speculation about unmapped events
-
-4. **Affected Assets** - Document ONLY what is visible:
-   - Systems mentioned in timestamps/metadata
-   - User accounts explicitly referenced
-   - Resources accessed (only if shown in evidence)
-
-5. **Severity Assessment** - Base on event severity indicators:
-   - Use provided severity levels
-   - Explain assessment based on event types
-
-6. **Data Quality Note** - State if evidence is incomplete (e.g., missing executable info, unknown user)
-
-Keep response detailed but strictly factual (300-500 words)."""
-        
-        else:
-            prompt = f"""You are a cybersecurity forensic analyst reviewing Windows event logs.
-
-STRICT RULES:
-- Use ONLY exact facts from the evidence below. Do NOT invent usernames, hosts, Event IDs, severities, or attacker intent.
-- If the evidence does NOT contain the answer to the query, reply with EXACTLY: INSUFFICIENT_EVIDENCE
-- Keep events sorted in chronological order (earliest timestamp first).
-- Only cite MITRE ATT&CK IDs (T####) if explicitly present in the evidence.
-- Be concise and finish every section completely (max 220 words).
-
-QUERY: {query}
+            prompt = f"""QUERY: {query}
 
 EVIDENCE:
 {context}
 
-Respond with these exact sections:
+Write a concise, strictly factual chronological summary using these exact sections (max 220 words):
+
+**Event Sequence**
+- List each event from earliest to latest timestamp with exact Event ID, Timestamp, Host, User, Severity, and action.
+
+**Affected Assets**
+- Bullet each Host with its associated User(s) and Event ID(s).
+
+**MITRE ATT&CK Techniques**
+- List only T#### IDs explicitly present in the evidence (or state "None explicitly mapped in these events.")."""
+        
+        else:
+            prompt = f"""QUERY: {query}
+
+EVIDENCE:
+{context}
+
+Write a concise, strictly factual analysis using these exact sections (max 220 words):
 
 **Findings Summary**
 - List each relevant event with exact Event ID, Timestamp, Host, User, Severity, and short description.
@@ -281,7 +255,7 @@ Respond with these exact sections:
 - Ordered earliest to latest timestamp.
 
 **MITRE ATT&CK Techniques**
-- List only T#### IDs present in the evidence (or state "None explicitly mapped in these events.")."""
+- List only T#### IDs explicitly present in the evidence (or state "None explicitly mapped in these events.")."""
         
         return prompt
     
@@ -420,11 +394,11 @@ Respond with these exact sections:
         return events
     
     def _extract_mitre_techniques(self, doc: str) -> List[str]:
-        """Extract MITRE ATT&CK technique IDs from document."""
+        """Extract normalized uppercase MITRE ATT&CK technique IDs from document."""
         import re
         pattern = r'\b[Tt]\d{4}(?:\.\d{3})?\b'
         matches = re.findall(pattern, doc)
-        return list(set(matches))  # Remove duplicates
+        return sorted({m.upper() for m in matches})
     
     def _parse_timestamp(self, ts_str: str) -> str:
         """

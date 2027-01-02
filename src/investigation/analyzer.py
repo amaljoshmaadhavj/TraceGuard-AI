@@ -70,17 +70,18 @@ class InvestigationAnalyzer:
             top_k=3
         )
     
-    def analyze(self, query: str) -> InvestigationResult:
+    def analyze(self, query: str, top_k: Optional[int] = None) -> InvestigationResult:
         """
         Analyze investigator query.
         
         Args:
             query: Investigator question
+            top_k: Optional override for number of evidence documents to retrieve
             
         Returns:
             InvestigationResult with response and metadata
         """
-        # Normalize query
+        # Normalize query (word-boundary acronym expansion)
         normalized_query = self._normalize_query(query)
         
         logger.info(f"Analyzing: {normalized_query}")
@@ -98,7 +99,7 @@ class InvestigationAnalyzer:
                 grounding_score=1.0,
             )
 
-        evidence, reason, msg = self.pipeline.retrieve_with_guardrails(normalized_query)
+        evidence, reason, msg = self.pipeline.retrieve_with_guardrails(normalized_query, top_k=top_k)
         if reason:
             return InvestigationResult(
                 query=query,
@@ -121,6 +122,9 @@ class InvestigationAnalyzer:
         # Layer 4: Generate response reusing retrieved evidence
         response = self.pipeline.answer_query(normalized_query, evidence=evidence)
 
+        if response.startswith("Error:"):
+            raise RuntimeError(response)
+
         if is_llm_abstention(response) or response == ABSTENTION_MESSAGES["insufficient_evidence"]:
             return InvestigationResult(
                 query=query,
@@ -134,14 +138,16 @@ class InvestigationAnalyzer:
                 grounding_score=1.0,
             )
 
-        # Layer 5: Post-generation grounding verification (hallucination check)
-        grounding = verify_response_grounding(response, evidence)
+        # Layer 5: Post-generation grounding verification (IDs, dates, MITRE, severities, hosts, users, speculation)
+        known_users = getattr(self.pipeline.retriever, "known_users", set())
+        known_hosts = getattr(self.pipeline.retriever, "known_hosts", set())
+        grounding = verify_response_grounding(response, evidence, known_users, known_hosts)
         confidence = self._calculate_confidence(evidence)
         if not grounding.grounded:
             confidence = round(confidence * max(0.3, grounding.grounding_score), 3)
         
-        # Extract techniques from evidence only (avoid propagating hallucinated IDs)
-        techniques = self._extract_techniques(evidence, response if grounding.grounded else "")
+        # Extract techniques strictly from verified evidence (never propagate hallucinated IDs)
+        techniques = self._extract_techniques(evidence, "")
         
         return InvestigationResult(
             query=query,
@@ -158,32 +164,30 @@ class InvestigationAnalyzer:
     
     def _normalize_query(self, query: str) -> str:
         """
-        Normalize investigator query.
-        
-        Args:
-            query: Raw query string
-            
-        Returns:
-            Normalized query
+        Normalize investigator query using word-boundary acronym expansion
+        while preserving the original acronyms for exact matching.
         """
-        # Expand common abbreviations
-        replacements = {
-            'LSASS': 'Local Authority Subsystem Service credential dumping',
-            'SMB': 'Server Message Block network sharing',
+        import re
+
+        expansions = {
+            'LSASS': 'Local Security Authority Subsystem Service',
+            'SMB': 'Server Message Block',
             'RDP': 'Remote Desktop Protocol',
             'WMI': 'Windows Management Instrumentation',
-            'UAC': 'User Account Control bypass',
+            'UAC': 'User Account Control',
             'ACE': 'Access Control Entry',
             'SID': 'Security Identifier',
             'GUID': 'Globally Unique Identifier',
         }
-        
-        normalized = query
-        for abbrev, expansion in replacements.items():
-            if abbrev in query.upper():
-                normalized = normalized.replace(abbrev, expansion)
-        
-        return normalized
+
+        notes = []
+        for abbrev, expansion in expansions.items():
+            if re.search(rf'\b{abbrev}\b', query, re.IGNORECASE) and expansion.lower() not in query.lower():
+                notes.append(f"{abbrev} ({expansion})")
+
+        if not notes:
+            return query
+        return f"{query} [context: {', '.join(notes)}]"
     
     def _extract_techniques(self, evidence: List[Dict], response: str) -> List[str]:
         """
@@ -203,35 +207,41 @@ class InvestigationAnalyzer:
         """
         techniques = {}  # Use dict to avoid duplicates while preserving info
         
-        # Method 1: Look for T#### pattern in response
+        # Method 1: Look for T#### or T####.### pattern in response/evidence documents
         import re
-        pattern = r'T\d{4}'
-        technique_matches = re.findall(pattern, response)
+        pattern = r'\bT\d{4}(?:\.\d{3})?\b'
+        technique_matches = re.findall(pattern, response, re.IGNORECASE)
         for tech in technique_matches:
-            if tech not in techniques:
-                techniques[tech] = {'id': tech, 'source': 'response'}
+            tid = tech.upper()
+            if tid not in techniques:
+                techniques[tid] = {'id': tid, 'source': 'response'}
         
-        # Method 2: Check metadata for techniques
+        # Method 2: Check evidence document text and metadata for techniques
         for item in evidence:
-            metadata = item.get('metadata', {})
+            for tech in re.findall(pattern, item.get('document', ''), re.IGNORECASE):
+                tid = tech.upper()
+                if tid not in techniques:
+                    techniques[tid] = {'id': tid, 'source': 'document'}
+
+            metadata = item.get('metadata', {}) or {}
             
-            # Look for 'technique' field in metadata
-            if 'technique' in metadata:
-                tech = metadata['technique']
+            if 'technique' in metadata and metadata['technique']:
+                tech = str(metadata['technique']).upper()
                 if tech not in techniques:
                     techniques[tech] = {'id': tech, 'source': 'metadata'}
             
-            # Look in full metadata dict
             full_meta = metadata.get('metadata', {})
             if isinstance(full_meta, dict) and 'mitre_techniques' in full_meta:
                 tech_list = full_meta['mitre_techniques']
                 if isinstance(tech_list, list):
                     for tech in tech_list:
-                        if tech not in techniques:
-                            techniques[tech] = {'id': tech, 'source': 'metadata'}
+                        tid = str(tech).upper()
+                        if tid not in techniques:
+                            techniques[tid] = {'id': tid, 'source': 'metadata'}
                 elif isinstance(tech_list, str):
-                    if tech_list not in techniques:
-                        techniques[tech_list] = {'id': tech_list, 'source': 'metadata'}
+                    tid = tech_list.upper()
+                    if tid not in techniques:
+                        techniques[tid] = {'id': tid, 'source': 'metadata'}
         
         # Method 3: Try to extract technique descriptions from response
         technique_keywords = {

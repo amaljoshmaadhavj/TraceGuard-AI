@@ -64,7 +64,9 @@ class OllamaClient:
     def generate(self,
                 prompt: str,
                 temperature: float = 0.7,
-                top_p: float = 0.9) -> str:
+                top_p: float = 0.9,
+                system: Optional[str] = None,
+                repeat_penalty: float = 1.1) -> str:
         """
         Generate response from LLM.
         
@@ -72,6 +74,8 @@ class OllamaClient:
             prompt: Input prompt/context
             temperature: Creativity level (0-1, higher = more creative)
             top_p: Nucleus sampling parameter
+            system: Optional system instruction prompt for stronger rule adherence
+            repeat_penalty: Penalizes repetition loops on small models
             
         Returns:
             Generated text response
@@ -85,10 +89,13 @@ class OllamaClient:
                 "options": {
                     "temperature": temperature,
                     "top_p": top_p,
+                    "repeat_penalty": repeat_penalty,
                     "num_predict": self.max_tokens,
                     "num_ctx": self.num_ctx,
                 },
             }
+            if system:
+                payload["system"] = system
             
             logger.debug(f"Sending request to {self.base_url}/api/generate")
             response = requests.post(
@@ -103,7 +110,9 @@ class OllamaClient:
             
             # Parse response
             result = response.json()
-            generated_text = result.get('response', '')
+            generated_text = (result.get('response') or '').strip()
+            if not generated_text:
+                return "INSUFFICIENT_EVIDENCE"
             
             logger.debug(f"Generated {len(generated_text)} characters")
             return generated_text
