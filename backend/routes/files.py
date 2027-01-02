@@ -32,12 +32,17 @@ async def upload_file(
     - notes: Additional context about the file
     """
     try:
+        # Sanitize filename to prevent path traversal on upload
+        safe_filename = os.path.basename((file.filename or "").replace("\\", "/"))
+        if not safe_filename or safe_filename in (".", ".."):
+            raise HTTPException(status_code=400, detail="Invalid filename")
+
         # Validate file type
         allowed_extensions = ['.evtx', '.pcap']
-        file_ext = os.path.splitext(file.filename)[1].lower()
+        file_ext = os.path.splitext(safe_filename)[1].lower()
         
         # Handle files with no extension that are clearly network logs
-        if file_ext == '' and ('ucap' in file.filename.lower() or 'pcap' in file.filename.lower()):
+        if file_ext == '' and ('ucap' in safe_filename.lower() or 'pcap' in safe_filename.lower()):
             file_ext = '.pcap'
         
         if file_ext not in allowed_extensions:
@@ -58,7 +63,7 @@ async def upload_file(
                 # Default to lateral_movement if no valid category provided
                 target_category = "lateral_movement"
                 logger.warning(f"Category '{category}' is invalid or empty. Defaulting to 'lateral_movement'")
-            logger.info(f"EVTX file '{file.filename}' assigned to category '{target_category}'")
+            logger.info(f"EVTX file '{safe_filename}' assigned to category '{target_category}'")
         elif file_ext == '.pcap':
             # PCAP files always go to network_logs
             target_category = "network_logs"
@@ -66,18 +71,19 @@ async def upload_file(
             # Fallback for other files
             target_category = category.lower().strip() if category and category.lower().strip() in valid_categories else "lateral_movement"
         
-        logger.info(f"Target category for '{file.filename}': {target_category}")
+        logger.info(f"Target category for '{safe_filename}': {target_category}")
         
         # Create file ID
         file_id = str(uuid.uuid4())
         
-        # Use absolute path to data directory
-        # Get the project root (parent of backend)
+        # Use absolute path to data directory and verify resolved path stays inside it
         backend_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        data_dir = os.path.join(os.path.dirname(backend_dir), "data", target_category)
+        data_dir = os.path.abspath(os.path.join(os.path.dirname(backend_dir), "data", target_category))
         os.makedirs(data_dir, exist_ok=True)
         
-        file_path = os.path.join(data_dir, file.filename)
+        file_path = os.path.abspath(os.path.join(data_dir, safe_filename))
+        if os.path.commonpath([data_dir, file_path]) != data_dir:
+            raise HTTPException(status_code=400, detail="Invalid upload path")
         
         content = await file.read()
         with open(file_path, "wb") as f:
@@ -86,7 +92,7 @@ async def upload_file(
         # Store file info
         file_info = {
             'id': file_id,
-            'filename': file.filename,
+            'filename': safe_filename,
             'category': target_category,
             'file_type': file_ext,
             'size': len(content),
@@ -94,18 +100,18 @@ async def upload_file(
             'status': 'ready',
             'path': file_path,
             'analysis_type': analysis_type or 'General Analysis',
-            'notes': notes or ''
+            'notes': (notes or '')[:1000]
         }
         
         uploaded_files[file_id] = file_info
         
-        logger.info(f"File uploaded to {target_category}: {file.filename}")
+        logger.info(f"File uploaded to {target_category}: {safe_filename}")
         
         return {
             "success": True,
-            "message": f"File {file.filename} uploaded successfully to {target_category}",
+            "message": f"File {safe_filename} uploaded successfully to {target_category}",
             "file_id": file_id,
-            "filename": file.filename,
+            "filename": safe_filename,
             "category": target_category,
             "analysis_type": analysis_type or "General Analysis"
         }

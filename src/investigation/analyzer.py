@@ -12,7 +12,9 @@ import logging
 from ..rag.pipeline import RAGPipeline
 from ..rag.guardrails import (
     ABSTENTION_MESSAGES,
+    detect_prompt_leakage,
     is_llm_abstention,
+    sanitize_untrusted_text,
     verify_response_grounding,
 )
 
@@ -119,11 +121,25 @@ class InvestigationAnalyzer:
                 f"Cannot connect to Ollama service at {self.pipeline.llm_client.base_url}"
             )
         
-        # Layer 4: Generate response reusing retrieved evidence
+        # Layer 4: Generate response reusing retrieved evidence (check indirect injection flags)
+        _, indirect_flagged = self.pipeline._format_evidence_context_safe(evidence)
         response = self.pipeline.answer_query(normalized_query, evidence=evidence)
 
         if response.startswith("Error:"):
             raise RuntimeError(response)
+
+        if detect_prompt_leakage(response) or response == ABSTENTION_MESSAGES["prompt_injection"]:
+            return InvestigationResult(
+                query=query,
+                response=ABSTENTION_MESSAGES["prompt_injection"],
+                confidence=0.0,
+                evidence_count=len(evidence),
+                techniques=[],
+                abstained=True,
+                abstention_reason="prompt_injection",
+                grounded=True,
+                grounding_score=1.0,
+            )
 
         if is_llm_abstention(response) or response == ABSTENTION_MESSAGES["insufficient_evidence"]:
             return InvestigationResult(
@@ -142,6 +158,9 @@ class InvestigationAnalyzer:
         known_users = getattr(self.pipeline.retriever, "known_users", set())
         known_hosts = getattr(self.pipeline.retriever, "known_hosts", set())
         grounding = verify_response_grounding(response, evidence, known_users, known_hosts)
+        warnings = list(grounding.warnings)
+        if indirect_flagged:
+            warnings.append("Potential indirect prompt-injection text was detected and neutralized inside retrieved log evidence.")
         confidence = self._calculate_confidence(evidence)
         if not grounding.grounded:
             confidence = round(confidence * max(0.3, grounding.grounding_score), 3)
@@ -159,7 +178,7 @@ class InvestigationAnalyzer:
             abstention_reason=None,
             grounded=grounding.grounded,
             grounding_score=grounding.grounding_score,
-            verification_warnings=grounding.warnings,
+            verification_warnings=warnings,
         )
     
     def _normalize_query(self, query: str) -> str:

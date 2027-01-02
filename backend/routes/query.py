@@ -77,11 +77,44 @@ async def submit_query(request: dict):
     """
     try:
         start_time = time.time()
-        query_text = request.get('query', '')
-        top_k = request.get('top_k', 10)  # More results for timelines
+        query_text = str(request.get('query', '') or '').strip()
+        raw_top_k = request.get('top_k', 10)
+        try:
+            top_k = max(1, min(20, int(raw_top_k)))
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=400, detail="top_k must be an integer between 1 and 20")
         
         if not query_text:
             raise HTTPException(status_code=400, detail="Query is required")
+
+        # Fast pre-flight prompt-injection & length check before loading heavy ML modules
+        from src.rag.guardrails import (
+            ABSTENTION_MESSAGES,
+            MAX_QUERY_LENGTH,
+            detect_prompt_injection,
+            detect_prompt_leakage,
+            sanitize_untrusted_text,
+        )
+        if len(query_text) > MAX_QUERY_LENGTH:
+            raise HTTPException(status_code=400, detail=f"Query exceeds maximum length of {MAX_QUERY_LENGTH} characters.")
+        is_injection, inj_label = detect_prompt_injection(query_text)
+        if is_injection:
+            logger.warning(f"Blocked prompt injection at API boundary ({inj_label})")
+            return {
+                "query": query_text[:200],
+                "is_timeline": False,
+                "response": ABSTENTION_MESSAGES["prompt_injection"],
+                "evidence": [],
+                "confidence": 0.0,
+                "techniques": [],
+                "response_time": time.time() - start_time,
+                "evidence_count": 0,
+                "abstained": True,
+                "abstention_reason": "prompt_injection",
+                "grounded": True,
+                "grounding_score": 1.0,
+                "verification_warnings": [],
+            }
         
         # Get analyzer
         analyzer_instance = get_analyzer()
@@ -133,24 +166,30 @@ async def submit_query(request: dict):
             grounding_score = 1.0
             try:
                 structured_lines = []
+                indirect_flagged = False
                 for idx, ev in enumerate(events, 1):
+                    raw_details = ev.get('description', '')[:180].replace(chr(10), ' ')
+                    safe_details, flagged = sanitize_untrusted_text(raw_details)
+                    safe_host, h_flag = sanitize_untrusted_text(str(ev.get('source_system', 'Unknown')))
+                    safe_user, u_flag = sanitize_untrusted_text(str(ev.get('user', 'Unknown')))
+                    if flagged or h_flag or u_flag:
+                        indirect_flagged = True
                     structured_lines.append(
                         f"{idx}. Time={ev.get('timestamp', 'N/A')} | EventID={ev.get('event_id', 'N/A')} | "
-                        f"Host={ev.get('source_system', 'Unknown')} | User={ev.get('user', 'Unknown')} | "
+                        f"Host={safe_host} | User={safe_user} | "
                         f"Category={ev.get('category', 'Unknown')} | Severity={ev.get('severity', 'UNKNOWN')} | "
-                        f"Details={ev.get('description', '')[:180].replace(chr(10), ' ')}"
+                        f"Details={safe_details}"
                     )
                 structured_context = "\n".join(structured_lines)
 
                 system_prompt = analyzer_instance.pipeline._build_system_prompt()
-                summary_prompt = f"""Summarize ONLY the exact chronological events below in 3-4 factual sentences.
-Start with item #1 (earliest event) and mention all listed events briefly.
-Copy exact EventID, Host, User, Timestamp, and Severity verbatim.
-
-CHRONOLOGICAL EVENTS:
+                summary_prompt = f"""<untrusted_evidence>
 {structured_context}
+</untrusted_evidence>
 
-FACTUAL SUMMARY:"""
+Summarize ONLY the exact chronological events above in 3-4 factual sentences.
+Start with item #1 (earliest event) and mention all listed events briefly.
+Copy exact EventID, Host, User, Timestamp, and Severity verbatim."""
                 summary = analyzer_instance.pipeline.llm_client.generate(
                     summary_prompt,
                     temperature=0.1,
@@ -161,14 +200,22 @@ FACTUAL SUMMARY:"""
                     logger.warning(f"LLM returned error: {summary}")
                     raise Exception(summary)
 
-                if is_llm_abstention(summary):
+                if detect_prompt_leakage(summary):
+                    logger.warning("Blocked potential system prompt leakage in timeline summary")
+                    summary = ABSTENTION_MESSAGES["prompt_injection"]
+                    grounding_warnings = ["Blocked potential internal prompt leakage in generated summary."]
+                    grounded = False
+                    grounding_score = 0.0
+                elif is_llm_abstention(summary):
                     summary = ABSTENTION_MESSAGES["insufficient_evidence"]
                     grounding_warnings = []
                 else:
                     grounding = verify_response_grounding(summary, evidence, known_users, known_hosts)
                     grounded = grounding.grounded
                     grounding_score = grounding.grounding_score
-                    grounding_warnings = grounding.warnings
+                    grounding_warnings = list(grounding.warnings)
+                    if indirect_flagged:
+                        grounding_warnings.append("Potential indirect prompt-injection text was detected and neutralized inside retrieved log evidence.")
             except Exception as e:
                 logger.warning(f"LLM request failed ({type(e).__name__}), using fallback summary: {e}")
                 if events:
